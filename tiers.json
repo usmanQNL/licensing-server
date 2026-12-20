@@ -18,7 +18,8 @@
     "client-apps": "Client apps (applications that sign users in through QuellDAP)",
     "custom-attributes": "Custom attribute definitions and values on users, groups and apps",
     "custom-login-form-and-navbar": "Custom and embedded login forms, and the my-apps and navbar endpoints",
-    "kerberos": "Windows (Kerberos) sign-in: accept a Windows ticket in place of the password"
+    "kerberos": "Windows (Kerberos) sign-in: accept a Windows ticket in place of the password",
+    "org-chart": "Org chart page and JSON API built from each user's AD manager"
   },
   "tiers": {
     "free": [
@@ -44,6 +45,7 @@
       "encrypted-passwords",
       "import-to-local",
       "custom-attributes",
+      "org-chart",
       "kerberos"
     ],
     "ultra": [
@@ -59,6 +61,7 @@
       "encrypted-passwords",
       "import-to-local",
       "custom-attributes",
+      "org-chart",
       "kerberos",
       "database-backends",
       "multi-source",
