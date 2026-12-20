@@ -41,8 +41,8 @@
 <div class="board" id="board"></div>
 <p class="note">Drag a feature into a tier column, or use its menu. Save, then put the file next to issue_license.py. Licenses issued afterwards get the features you chose; licenses already issued keep theirs. Free holds no paid features.</p>
 <script>
-const TIERS = ["unassigned", "free", "basic", "full", "ultra"];
-const LABEL = { unassigned: "Not in a tier", free: "Free", basic: "Basic", full: "Full", ultra: "Ultra" };
+const TIERS = ["unassigned", "free", "business", "premium", "enterprise"];
+const LABEL = { unassigned: "Not in a tier", free: "Free", business: "Business", premium: "Premium", enterprise: "Enterprise" };
 let data = null;      // loaded tiers.json
 let place = {};       // feature -> tier name (or "unassigned")
 const $ = (id) => document.getElementById(id);
@@ -51,11 +51,11 @@ const setStatus = (text) => { $("status").textContent = text; };
 function load(obj) {
   // Structure check mirrors tiers.py validate().
   if (!obj || typeof obj.catalog !== "object" || typeof obj.tiers !== "object") throw new Error("Not a tiers.json file.");
-  for (const t of ["free", "basic", "full", "ultra"]) if (!Array.isArray(obj.tiers[t])) throw new Error(`Missing tier ${t}.`);
+  for (const t of ["free", "business", "premium", "enterprise"]) if (!Array.isArray(obj.tiers[t])) throw new Error(`Missing tier ${t}.`);
   data = obj;
   place = {};
   for (const f of Object.keys(obj.catalog)) place[f] = "unassigned";
-  for (const t of ["free", "basic", "full", "ultra"]) for (const f of obj.tiers[t]) if (f in place) place[f] = t;
+  for (const t of ["free", "business", "premium", "enterprise"]) for (const f of obj.tiers[t]) if (f in place) place[f] = t;
   render();
   setStatus(`Loaded ${Object.keys(obj.catalog).length} features.`);
 }
@@ -112,7 +112,7 @@ function card(feature) {
 
 function build() {
   const out = { v: 1, product: data.product, catalog: data.catalog, tiers: {}, legacy: data.legacy || {} };
-  for (const t of ["free", "basic", "full", "ultra"]) out.tiers[t] = Object.keys(place).filter((f) => place[f] === t);
+  for (const t of ["free", "business", "premium", "enterprise"]) out.tiers[t] = Object.keys(place).filter((f) => place[f] === t);
   return out;
 }
 

@@ -7,7 +7,7 @@ import json
 import os
 
 PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tiers.json")
-TIER_ORDER = ("free", "basic", "full", "ultra")
+TIER_ORDER = ("free", "business", "premium", "enterprise")
 
 
 def load(path: str = PATH) -> dict:
