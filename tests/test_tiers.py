@@ -7,13 +7,20 @@ import tiers
 
 def test_shipped_tiers_are_valid():
     data = tiers.load()
-    assert set(data["tiers"]) == {"free", "basic", "full", "ultra"}
+    assert set(data["tiers"]) == {"free", "business", "premium", "enterprise"}
     assert set(data["tiers"]["free"]) == {"ldap-listener", "client-apps"}
 
 
-def test_legacy_tier_2_is_full():
-    assert tiers.resolve_tier("tier-2") == tiers.resolve_tier("full")
-    assert tiers.resolve_tier("tier-1") == tiers.resolve_tier("basic")
+def test_legacy_names_map_to_new_tiers():
+    for old, new in {"tier-1": "business", "tier-2": "premium", "basic": "business", "full": "premium", "ultra": "enterprise"}.items():
+        assert tiers.resolve_tier(old) == tiers.resolve_tier(new)
+
+
+def test_remote_directory_is_in_business_and_up():
+    data = tiers.load()
+    assert "remote-directory" not in data["tiers"]["free"]
+    assert "remote-directory" in data["tiers"]["business"]
+    assert "kerberos" in data["tiers"]["enterprise"] and "kerberos" not in data["tiers"]["premium"]
 
 
 def test_unknown_tier_refused():
@@ -23,7 +30,7 @@ def test_unknown_tier_refused():
 
 def test_feature_outside_catalog_refused(tmp_path):
     data = tiers.load()
-    data["tiers"]["basic"].append("not-a-feature")
+    data["tiers"]["business"].append("not-a-feature")
     path = tmp_path / "t.json"
     path.write_text(json.dumps(data))
     with pytest.raises(ValueError):
@@ -33,20 +40,20 @@ def test_feature_outside_catalog_refused(tmp_path):
 def test_issue_license_tier_features():
     import issue_license
 
-    names = issue_license.tier_features("full", "")
+    names = issue_license.tier_features("premium", "")
     assert "sso" in names and "advanced-sync" in names and "client-apps" in names
     assert names == sorted(set(names))
 
 
 def test_tiers_are_cumulative_and_cover_catalog():
     data = tiers.load()
-    assert set(data["tiers"]["ultra"]) == set(data["catalog"])
-    assert set(data["tiers"]["full"]) < set(data["tiers"]["ultra"])
+    assert set(data["tiers"]["enterprise"]) == set(data["catalog"])
+    assert set(data["tiers"]["premium"]) < set(data["tiers"]["enterprise"])
 
 
 def test_non_cumulative_tier_refused(tmp_path):
     data = tiers.load()
-    data["tiers"]["full"] = [f for f in data["tiers"]["full"] if f != "alerts"]
+    data["tiers"]["premium"] = [f for f in data["tiers"]["premium"] if f != "alerts"]
     path = tmp_path / "t.json"
     path.write_text(json.dumps(data))
     with pytest.raises(ValueError):

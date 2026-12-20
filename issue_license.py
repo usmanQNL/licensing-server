@@ -68,7 +68,7 @@ def parse_args():
                    help="Also register the license in this JSON file (local use). Pick one backend.")
     p.add_argument("--plan", required=True, choices=PLANS, help="Licensing mode for this product.")
     p.add_argument("--features", default="", help="Comma-separated feature names (gated mode).")
-    p.add_argument("--tier", default="", help="Tier from tiers.json (free, basic, full, ultra). Adds its features to --features.")
+    p.add_argument("--tier", default="", help="Tier from tiers.json (free, business, premium, enterprise). Adds its features to --features.")
     p.add_argument("--license-id", help="Optional ID. Default: LIC-<date>-<random>.")
     p.add_argument("--expires-days", type=int, help="Expire this many days after issue. Omit for perpetual.")
     p.add_argument("--kid", default=os.environ.get("LICENSE_KID") or "k1",

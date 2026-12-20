@@ -19,58 +19,70 @@
     "custom-attributes": "Custom attribute definitions and values on users, groups and apps",
     "custom-login-form-and-navbar": "Custom and embedded login forms, and the my-apps and navbar endpoints",
     "kerberos": "Windows (Kerberos) sign-in: accept a Windows ticket in place of the password",
-    "org-chart": "Org chart page and JSON API built from each user's AD manager"
+    "org-chart": "Org chart page and JSON API built from each user's AD manager",
+    "remote-directory": "Connect a remote AD/LDAP directory source"
   },
   "tiers": {
     "free": [
       "ldap-listener",
       "client-apps"
     ],
-    "basic": [
+    "business": [
       "ldap-listener",
       "client-apps",
-      "scheduled-sync",
-      "alerts"
-    ],
-    "full": [
-      "ldap-listener",
-      "client-apps",
+      "remote-directory",
       "scheduled-sync",
       "alerts",
       "advanced-sync",
-      "admin-roles",
       "ad-password-verifier",
-      "sso",
-      "client-certs",
-      "encrypted-passwords",
       "import-to-local",
-      "custom-attributes",
-      "org-chart",
-      "kerberos"
-    ],
-    "ultra": [
-      "ldap-listener",
-      "client-apps",
-      "scheduled-sync",
-      "alerts",
-      "advanced-sync",
-      "admin-roles",
-      "ad-password-verifier",
-      "sso",
-      "client-certs",
-      "encrypted-passwords",
-      "import-to-local",
-      "custom-attributes",
-      "org-chart",
-      "kerberos",
-      "database-backends",
-      "multi-source",
       "source-settings",
+      "sso",
+      "admin-roles"
+    ],
+    "premium": [
+      "ldap-listener",
+      "client-apps",
+      "remote-directory",
+      "scheduled-sync",
+      "alerts",
+      "advanced-sync",
+      "ad-password-verifier",
+      "import-to-local",
+      "source-settings",
+      "sso",
+      "admin-roles",
+      "custom-attributes",
+      "org-chart",
       "custom-login-form-and-navbar"
+    ],
+    "enterprise": [
+      "ldap-listener",
+      "client-apps",
+      "remote-directory",
+      "scheduled-sync",
+      "alerts",
+      "advanced-sync",
+      "ad-password-verifier",
+      "import-to-local",
+      "source-settings",
+      "sso",
+      "admin-roles",
+      "custom-attributes",
+      "org-chart",
+      "custom-login-form-and-navbar",
+      "client-certs",
+      "encrypted-passwords",
+      "kerberos",
+      "multi-source",
+      "database-backends"
     ]
   },
   "legacy": {
-    "tier-1": "basic",
-    "tier-2": "full"
+    "tier-1": "business",
+    "tier-2": "premium",
+    "basic": "business",
+    "full": "premium",
+    "ultra": "enterprise"
   }
 }
