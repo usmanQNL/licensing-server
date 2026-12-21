@@ -110,6 +110,8 @@ class OnlineResult:
     reason: str
     valid_until: str = ""
     fresh: bool = False  # true if the reply is verified and still within valid_until
+    pending: bool = False  # active, but this machine is waiting to be allowed (fingerprint "pending")
+    grace_until: str = ""  # when a pending machine is blocked (set only while pending)
 
 
 CLOCK_TOLERANCE = timedelta(minutes=5)
@@ -181,8 +183,9 @@ def check_online_reply(text: str, keys, license_id: str, now=None, last_seen=Non
 
     if status == "active":
         if payload.get("fingerprint") == "pending":
-            return OnlineResult(True, status, f"active; this machine is waiting to be allowed until {payload.get('grace_until', '')}",
-                                valid_until, fresh=True)
+            until = payload.get("grace_until", "")
+            return OnlineResult(True, status, f"active; this machine is waiting to be allowed until {until}",
+                                valid_until, fresh=True, pending=True, grace_until=until)
         return OnlineResult(True, status, "active", valid_until, fresh=True)
     if status == "fingerprint_required":
         return OnlineResult(False, status, "this license is bound to machines and the check sent no fingerprint", valid_until, fresh=True)
@@ -213,6 +216,84 @@ def evaluate(text: str, keys, mode: str, license_id: str, reply_text=None, featu
     if online.fresh and not online.active:
         return LicenseResult(False, online.reason, local.payload, local.in_grace)
     return local
+
+
+# ---- One call for the app: check_license ------------------------------------
+# check_license() is the single verdict an app asks for. It composes the signature, plan, expiry,
+# feature, clock, 30-day check-in and server-reply rules above, and returns one LicenseStatus.
+# It makes no network call and reads no file: the app fetches the reply (refresh_online_status, or
+# its own copy) and passes the cached reply in. Sign-in never depends on this; it only reports features.
+
+CHECK_IN_WINDOW = timedelta(days=30)
+
+
+@dataclass
+class LicenseStatus:
+    valid_for_paid_features: bool
+    # "ok" | "pending" | "blocked" | "expired" | "offline_expired" | "clock" | "invalid"
+    state: str
+    reason: str
+    status: str = ""  # the server's reply status, or "no_check_in" / "clock" / "" when the local file decided
+    tier: str = ""  # the license plan: "opensource", "subscription" or "gated"
+    features: list = field(default_factory=list)
+    licensed_to: str = ""  # the customer named on the license
+    days_left: int = None  # days left in the 30-day check-in window (paid licences only)
+    grace_until: str = ""  # while the machine is "pending", when it is blocked
+    in_grace: bool = False  # the licence has expired but is within the 14-day grace period
+    payload: dict = field(default_factory=dict)
+
+
+def check_license(text: str, keys, mode: str, *, reply_text=None, license_id=None, checked_at=None,
+                  last_seen=None, licence_date=None, features_needed=(), check_in=True, now=None) -> LicenseStatus:
+    """The one verdict for an app. Never raises for bad input.
+
+    text, keys, mode, features_needed: as verify_license().
+    reply_text: the cached signed /v1/check reply, or None. license_id defaults to the license's own.
+    checked_at: time of the last successful check-in with the server (datetime), if any.
+    licence_date: date to count the 30-day window from when there has never been a check-in
+        (an app can pass the file's date). Without it the license's issued_at is used.
+    last_seen: newest time the app has seen (datetime). Turns paid features off if the clock went back.
+    check_in: True (the default) applies the 30-day window to paid licences and checks the reply.
+        Set False only for a deployment that has no licensing server at all.
+    The 30-day window has no offline exemption: a paid licence needs a check-in every 30 days.
+    """
+    now = now or datetime.now(timezone.utc)
+    local = verify_license(text, keys, mode, features_needed, now=now)
+    payload = local.payload
+    base = {"tier": _canonical_plan(payload.get("plan", "")), "features": list(payload.get("features", [])),
+            "licensed_to": payload.get("customer", ""), "payload": payload, "in_grace": local.in_grace}
+    if clock_moved_back(now, last_seen):
+        return LicenseStatus(False, "clock", "system clock moved backwards", "clock", **base)
+    if not local.valid_for_paid_features:
+        state = "expired" if "expired" in local.reason else "invalid"
+        return LicenseStatus(False, state, local.reason, **base)
+
+    days_left = None
+    if check_in and base["tier"] != "opensource":
+        reference = checked_at or licence_date
+        if reference is None:
+            reference = _time_or_none(payload.get("issued_at"))
+        if reference is not None:
+            cut_off = reference + CHECK_IN_WINDOW
+            days_left = max(0, int((cut_off - now).total_seconds() // 86400))
+            if now > cut_off:
+                return LicenseStatus(False, "offline_expired", "no check-in with the licensing server for 30 days",
+                                     "no_check_in", days_left=0, **base)
+
+    if reply_text is None or not check_in:
+        return LicenseStatus(True, "ok", "valid", days_left=days_left, **base)
+    online = check_online_reply(reply_text, keys, license_id or payload.get("license_id"), now=now,
+                                last_seen=last_seen, issuer_url=payload.get("issuer_url"))
+    if online.fresh and not online.active:
+        return LicenseStatus(False, "blocked", online.reason, online.status, days_left=days_left, **base)
+    if online.fresh and online.pending:
+        return LicenseStatus(True, "pending", online.reason, online.status, days_left=days_left,
+                             grace_until=online.grace_until, **base)
+    if online.fresh:
+        return LicenseStatus(True, "ok", online.reason, online.status, days_left=days_left, **base)
+    # A reply that is missing, badly signed, for another licence or too old is ignored: the local
+    # licence and the check-in window decide, as in evaluate().
+    return LicenseStatus(True, "ok", "valid", days_left=days_left, **base)
 
 
 # ---- Signed key list (SPEC.md section 2a) ----------------------------------
@@ -346,6 +427,7 @@ class OnlineStatus:
     issuer_url: str = ""  # the server this install checks with
     contacted: bool = False  # true if the server answered this time
     reason: str = ""
+    checked_at: datetime = None  # the last successful check-in; pass to check_license()
 
 
 FINGERPRINT_PREFIX = "licensing-fp-v1"
@@ -475,7 +557,7 @@ def refresh_online_status(license_text: str, keys, cache_path, endpoint=None, no
             _write_cache(cache_path, state)
         except OSError:
             reason += " (cache not writable)"
-    return OnlineStatus(state.get("reply"), newest, server, contacted, reason)
+    return OnlineStatus(state.get("reply"), newest, server, contacted, reason, _time_or_none(state.get("checked_at")))
 
 
 # ---- Locating the license file (.env: <APP_NAME>_LICENSE_FILE) -------------

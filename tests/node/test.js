@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
-const { verifyLicense, checkOnlineReply } = require('../../verifiers/node/licensing');
+const { verifyLicense, checkOnlineReply, checkLicense } = require('../../verifiers/node/licensing');
 
 const root = path.join(__dirname, '..', '..', 'verifiers');
 const cases = JSON.parse(fs.readFileSync(path.join(root, 'cases.json'), 'utf8'));
@@ -157,5 +157,18 @@ test('machine fingerprint cases and replies (SPEC.md section 5b)', () => {
     const r = checkOnlineReply(c.reply, cases.public_key_pem, c.license_id, { now });
     assert.strictEqual(r.active, c.expect_active, c.name);
     if (!c.expect_active) assert.strictEqual(r.status, c.name);
+  }
+});
+
+test('shared status cases: checkLicense gives the same verdict as check_license()', () => {
+  const when = (text) => (text ? Date.parse(text) : null);
+  for (const c of cases.status_cases) {
+    const r = checkLicense(c.license, cases.public_key_pem, c.mode, {
+      replyText: c.reply ?? null, checkedAt: when(c.checked_at), licenceDate: when(c.licence_date),
+      lastSeen: when(c.last_seen), now,
+    });
+    assert.strictEqual(r.valid, c.expect.valid, c.name);
+    assert.strictEqual(r.state, c.expect.state, c.name);
+    if ('days_left' in c.expect) assert.strictEqual(r.daysLeft, c.expect.days_left, c.name);
   }
 });

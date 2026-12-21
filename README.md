@@ -365,7 +365,7 @@ curl -s -X POST "https://YOUR_SERVICE_URL/v1/check" \
   -d '{"license_id":"LIC-...","install_hash":"a-random-id-per-install"}'
 ```
 
-For one decision that combines the license and the online check, call `evaluate` (Python) or `evaluate` (Node). It returns off when the local license is invalid, or when a fresh reply says `revoked`, `unknown`, `limit_reached`, `fingerprint_required` or `fingerprint_blocked`. With no reply, or a reply past `valid_until`, the local license decides, so offline use keeps working.
+For one verdict that combines the license, the online check and the 30-day check-in window, call `check_license` (Python), `checkLicense` (Node and Dart) or `check_license` (Rust). It returns one status with `valid_for_paid_features`, `state` (`ok`, `pending`, `blocked`, `expired`, `offline_expired`, `clock` or `invalid`), `tier`, `features`, `licensed_to`, `days_left` and `grace_until`. It makes no network call. The older `evaluate` call still works but does not apply the 30-day window. It returns off when the local license is invalid, or when a fresh reply says `revoked`, `unknown`, `limit_reached`, `fingerprint_required` or `fingerprint_blocked`. With no reply, or a reply past `valid_until`, the local license decides, so offline use keeps working.
 
 **Where the check goes:** to the license's `issuer_url`. A license without one uses the server URL from the app's settings. The server signs its own URL (`LICENSE_ISSUER_URL`) into every reply as `issuer_url`, and the verifier rejects a reply whose `issuer_url` differs from the license's. Older licenses and servers without the field skip that comparison.
 
@@ -377,12 +377,13 @@ For one decision that combines the license and the online check, call `evaluate`
 cache = find_license_cache("QuellDAP")
 keys = load_trusted_keys(ROOT_PUBLIC_PEM, cache_path=cache, endpoint=SERVER_URL)
 online = refresh_online_status(license_text, keys, cache, endpoint=SERVER_URL)
-result = evaluate(license_text, keys, "subscription", lic_id, reply_text=online.reply_text, last_seen=online.last_seen)
+result = check_license(license_text, keys, "subscription", reply_text=online.reply_text, license_id=lic_id,
+                       checked_at=online.checked_at, last_seen=online.last_seen)  # the one call an app needs
 ```
 
 To check a reply on its own, use `check_online_reply` (Python, with `issuer_url=`), `checkOnlineReply` (Node, with `issuerUrl`) or `check_online_reply_for_issuer` (Rust). They check the reply's signature, the license ID, the issuer and `valid_until`. A cached reply is reused only until `valid_until` passes.
 
-**Offline and air-gapped use:** with no network at all, the app runs on the license alone until `expires_at` (plus the 14-day grace period). A revoke only takes effect at the next successful check, so an install that never goes online is never revoked early.
+**Offline and air-gapped use:** with no network, the app runs on the license alone until `expires_at` (plus the 14-day grace period). A paid licence (any plan but `opensource`) also needs a successful check-in within a rolling 30 days, counted from the last check-in (or the licence date if there has never been one). After 30 days without one, `check_license` reports `offline_expired` and paid features turn off. There is no offline exemption for paid licences. A revoke takes effect at the next successful check.
 
 **Moving the server:** `issuer_url` is signed into each license, so a new domain needs either a redirect from the old URL or reissued licenses (`python regenerate_licenses.py ... --issuer-url https://NEW_URL`).
 

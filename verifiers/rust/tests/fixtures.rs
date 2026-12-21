@@ -1,5 +1,5 @@
 use chrono::{DateTime, Duration, Utc};
-use licensing::{check_online_reply, evaluate, verify_license};
+use licensing::{check_license, check_online_reply, evaluate, verify_license, CheckInputs};
 use serde_json::Value;
 
 fn read(name: &str) -> String {
@@ -150,4 +150,37 @@ fn fingerprint_cases_and_replies() {
         }
     }
     assert_eq!(licensing::machine_fingerprint("LIC-1").len(), 64);
+}
+
+#[test]
+fn shared_status_cases() {
+    // check_license() must give the same verdict as the Python and Node verifiers.
+    let data: Value = serde_json::from_str(&read("cases.json")).unwrap();
+    let now: DateTime<Utc> = DateTime::parse_from_rfc3339(data["now"].as_str().unwrap()).unwrap().with_timezone(&Utc);
+    let pem = data["public_key_pem"].as_str().unwrap();
+    let keys = [("", pem)];
+    let when = |v: &Value| v.as_str().map(|s| DateTime::parse_from_rfc3339(s).unwrap().with_timezone(&Utc));
+    let mut failed = Vec::new();
+    for c in data["status_cases"].as_array().unwrap() {
+        let inputs = CheckInputs {
+            reply: c.get("reply").and_then(|r| r.as_str()),
+            license_id: None,
+            checked_at: when(&c["checked_at"]),
+            last_seen: when(&c["last_seen"]),
+            licence_date: when(&c["licence_date"]),
+            features_needed: &[],
+            check_in: true,
+        };
+        let r = check_license(c["license"].as_str().unwrap(), &keys, c["mode"].as_str().unwrap(), &inputs, now);
+        let expect = &c["expect"];
+        if r.valid_for_paid_features != expect["valid"].as_bool().unwrap() || r.state != expect["state"].as_str().unwrap() {
+            failed.push(format!("{}: {} {}", c["name"], r.state, r.reason));
+        }
+        if let Some(days) = expect.get("days_left").and_then(|d| d.as_i64()) {
+            if r.days_left != Some(days) {
+                failed.push(format!("{} days_left {:?}", c["name"], r.days_left));
+            }
+        }
+    }
+    assert!(failed.is_empty(), "failed: {:?}", failed);
 }

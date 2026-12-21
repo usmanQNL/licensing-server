@@ -125,7 +125,8 @@ function checkOnlineReply(text, keys, licenseId, { now = Date.now(), lastSeen = 
   const fresh = true;
   if (status === 'active') {
     if (payload.fingerprint === 'pending') {
-      return { active: true, status, reason: `active; this machine is waiting to be allowed until ${payload.grace_until || ''}`, validUntil, fresh };
+      const graceUntil = payload.grace_until || '';
+      return { active: true, status, reason: `active; this machine is waiting to be allowed until ${graceUntil}`, validUntil, fresh, pending: true, graceUntil };
     }
     return { active: true, status, reason: 'active', validUntil, fresh };
   }
@@ -144,6 +145,52 @@ function evaluate(text, keys, mode, licenseId, { replyText = null, featuresNeede
   const online = checkOnlineReply(replyText, keys, licenseId, { now, issuerUrl: local.payload.issuer_url || null });
   if (online.fresh && !online.active) return { valid: false, reason: online.reason, payload: local.payload, inGrace: local.inGrace };
   return local;
+}
+
+// ---- One call for the app: checkLicense ----
+// The one verdict an app asks for. Composes the rules above and returns one status object. It makes
+// no network call: fetch the reply with refreshOnlineStatus() and pass the cached text in.
+// Sign-in never depends on this; it only reports features. Same answers as the Python check_license().
+const CHECK_IN_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** opts: { replyText, licenseId, checkedAt, lastSeen, licenceDate (Date or ISO string), featuresNeeded, checkIn = true, now }.
+ *  Returns { valid, state, reason, status, tier, features, licensedTo, daysLeft, graceUntil, inGrace, payload }.
+ *  state: ok | pending | blocked | expired | offline_expired | clock | invalid. Never throws for bad input. */
+function checkLicense(text, keys, mode, {
+  replyText = null, licenseId = null, checkedAt = null, lastSeen = null, licenceDate = null,
+  featuresNeeded = [], checkIn = true, now = Date.now(),
+} = {}) {
+  const local = verifyLicense(text, keys, mode, { featuresNeeded, now });
+  const payload = local.payload || {};
+  const base = { tier: canonicalPlan(payload.plan || ''), features: payload.features || [],
+    licensedTo: payload.customer || '', payload, inGrace: Boolean(local.inGrace) };
+  const result = (valid, state, reason, extra = {}) => ({ valid, state, reason, status: '', daysLeft: null, graceUntil: '', ...base, ...extra });
+  if (clockMovedBack(now, lastSeen)) return result(false, 'clock', 'system clock moved backwards', { status: 'clock' });
+  if (!local.valid) return result(false, local.reason.includes('expired') ? 'expired' : 'invalid', local.reason);
+
+  let daysLeft = null;
+  if (checkIn && base.tier !== 'opensource') {
+    const ref = toMillis(checkedAt) ?? toMillis(licenceDate) ?? toMillis(payload.issued_at);
+    if (ref !== null) {
+      const cutOff = ref + CHECK_IN_WINDOW_MS;
+      daysLeft = Math.max(0, Math.floor((cutOff - now) / 86400000));
+      if (now > cutOff) return result(false, 'offline_expired', 'no check-in with the licensing server for 30 days', { status: 'no_check_in', daysLeft: 0 });
+    }
+  }
+  if (replyText === null || !checkIn) return result(true, 'ok', 'valid', { daysLeft });
+  const online = checkOnlineReply(replyText, keys, licenseId || payload.license_id, { now, lastSeen, issuerUrl: payload.issuer_url || null });
+  if (online.fresh && !online.active) return result(false, 'blocked', online.reason, { status: online.status, daysLeft });
+  if (online.fresh && online.pending) return result(true, 'pending', online.reason, { status: online.status, daysLeft, graceUntil: online.graceUntil });
+  if (online.fresh) return result(true, 'ok', online.reason, { status: online.status, daysLeft });
+  // A reply that is missing, badly signed, for another licence or too old is ignored (as in evaluate()).
+  return result(true, 'ok', 'valid', { daysLeft });
+}
+
+/** A Date, epoch milliseconds or an ISO string as epoch milliseconds, or null. */
+function toMillis(value) {
+  if (value === null || value === undefined || value === '') return null;
+  const ms = value instanceof Date ? value.getTime() : (typeof value === 'number' ? value : Date.parse(value));
+  return Number.isNaN(ms) ? null : ms;
 }
 
 // ---- Signed key list (SPEC.md section 2a) ----
@@ -418,7 +465,7 @@ function findLicenseCache(appName, projectRoot = '.') {
   return value ? path.resolve(projectRoot, value) : defaultCacheFile(findLicenseFile(appName, projectRoot));
 }
 
-module.exports = { verifyLicense, checkOnlineReply, evaluate, canonical, verifyKeyList, loadTrustedKeys,
+module.exports = { verifyLicense, checkLicense, checkOnlineReply, evaluate, canonical, verifyKeyList, loadTrustedKeys,
   fingerprintFrom, readMachineId, machineFingerprint,
   validIssuerUrl, sameIssuer, refreshOnlineStatus,
   licenseFileEnvVar, licenseCacheEnvVar, DEFAULT_LICENSE_FILE, readDotenv, findLicenseFile,
