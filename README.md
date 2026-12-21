@@ -4,8 +4,10 @@ Reusable licensing for your projects: signed Ed25519 license files, a daily onli
 
 - `SKILL.md`: the add-licensing skill, which walks an agent (Claude, or any agent that reads skill files) through adding licensing to a project. [`docs/licensing-skill-flow.html`](docs/licensing-skill-flow.html) shows its steps and the files each one creates.
 - `SPEC.md`: the license file, key list, online check and cache formats that every part follows.
-- `issue_license.py`: signs license files and registers them in the storage backend (Firestore or a JSON file).
-- `admin/`: one `.bat` and `.sh` script per license task (list, show, issue, revoke, reinstate, purge, regenerate, sign key list). See [Manage licenses](#manage-licenses).
+- `issue_license.py`: signs license files and registers them in the storage backend (Firestore or a JSON file). Paid tiers get a one-year expiry and machine binding by default.
+- `tiers.json` and `tiers.py`: the named feature sets (Free, Business, Premium, Enterprise) that `--tier` expands into features. Edit them with `admin/tier-editor.html`. See [Tiers](#tiers).
+- `report_overused.py`: lists licences with more recent installs than seats, for spotting shared licences. See [Find possibly shared licences](#find-possibly-shared-licences).
+- `admin/`: one `.bat` and `.sh` script per license task (list, show, issue, revoke, reinstate, purge, regenerate, sign key list), plus the tier editor. See [Manage licenses](#manage-licenses).
 - `app/`: an online check server (FastAPI), with storage behind an interface. Firestore is the first adapter.
 - `verifiers/`: license checks for Python, Node.js, and Rust, with examples. A Dart verifier is included but untested (see below).
 - `verifiers/cases.json`: shared test cases that every verifier must pass.
@@ -20,7 +22,7 @@ Licensing is a deterrent, not DRM. A check on the user's machine can always be b
 |---|---|
 | OpenSource | Adds a free license (MIT by default). No keys, no checks. |
 | Subscription | Signed license with an expiry date, checked at launch, with a 14-day grace period. All paid features are on. Licenses issued with the old `full` plan count as Subscription. |
-| Gated | Signed license listing features. Each paid feature checks its flag. Optional end date, with the same 14-day grace period. |
+| Gated | Signed license listing features, or a tier from `tiers.json`. Each paid feature checks its flag. Optional end date, with the same 14-day grace period; paid tiers default to one year. |
 
 Every mode also gets a license file for the project. See "Choose a license" below.
 
@@ -69,11 +71,34 @@ On Linux and Mac: `python3 -m venv .venv && .venv/bin/pip install -r requirement
 | Script | What it does |
 |---|---|
 | `list-licenses` | List licenses: id, status, plan, application, customer, expiry. `--status revoked`, `--application NAME` filter. |
-| `show-license LIC-...` | Show every stored field of one license. |
+| `show-license LIC-...` | Show every stored field of one license, and its installs with their fingerprint hashes. |
 | `issue-license ...` | Issue and register a license. With no arguments it prints the options. |
 | `revoke-license LIC-...` | Revoke. The next online check refuses the license. Asks to confirm. |
 | `reinstate-license LIC-...` | Set a revoked license back to active. Asks to confirm. |
 | `purge-expired` | Delete licenses that expired more than 30 days ago, with their installs. Asks to confirm. |
+| `regenerate-licenses ...` | Reissue every active license with a new signing key (key rotation). |
+| `sign-keylist` | Sign `keys.json` with `keys/root_private.pem` into `keylist.json`. Add `--revoked k0` to block a kid. |
+
+`--dry-run` shows what would change and changes nothing (revoke, reinstate, allow-fingerprint, purge, regenerate, issue). `--yes` skips the prompt.
+
+```bat
+admin\list-licenses.bat
+admin\issue-license.bat --customer "Example Ltd" --application QuellDAP --client-email contact@example.com ^
+  --plan gated --tier premium
+admin\revoke-license.bat LIC-20261117-ABC123
+```
+
+```bash
+./admin/list-licenses.sh --status active
+./admin/revoke-license.sh LIC-20261117-ABC123 --yes
+```
+
+The scripts call `license_admin.py`, `issue_license.py`, `purge_expired.py`, `regenerate_licenses.py` and `sign_keylist.py`, which you can also run directly. `--firestore-project` or `--json-path` on those overrides `.env`.
+
+### Tiers
+
+Tiers are named feature sets in `tiers.json` (Free, Business, Premium, Enterprise for QuellDAP). Edit them in `admin/tier-editor.html`: drag each feature into a tier column, then download `tiers.json` into this folder. Issue with `--plan gated --tier premium`; the feature names are written into the license, so later edits never change issued licenses. The old names `basic`, `full`, `ultra`, `tier-1` and `tier-2` still work and map to Business, Premium, Enterprise, Business and Premium. Each tier must include every feature of the tier below it; `tiers.py` checks this when the file loads. `--tier` and `--features` can be combined: the license gets both lists.
+
 
 ### Machine binding
 
@@ -83,7 +108,20 @@ Paid licences are bound to machines by default (`bind_machine`). The first machi
 python license_admin.py --json-path data.json allow-fingerprint LIC-... <FINGERPRINT> [--replace OLD_FINGERPRINT]
 ```
 
-The fingerprint hashes appear in `report_overused.py --json` (`fingerprint_hash`) and in `license_admin.py show`. Pass `--no-bind` to `issue_license.py` to issue an unbound licence. See SPEC.md section 5b.
+The app sends a hash of its machine ID and hostname as `fingerprint` on each online check; the server stores a SHA-256 of that, never the raw values. `license_admin.py show LIC-...` lists each install with its `fingerprint_hash` and `pending_since`, and `report_overused.py --json` includes them for flagged licences. Copy the hash from there into `allow-fingerprint`. When the allowed list is full, `--replace` swaps out an old machine.
+
+Replies for a bound licence:
+
+| Reply | When | Paid features |
+|---|---|---|
+| `active`, `"fingerprint": "ok"` | the machine is on the allowed list, or took a free seat | on |
+| `active`, `"fingerprint": "pending"`, `grace_until` | a new machine on an install that holds a seat, first 30 days | on |
+| `fingerprint_blocked` | that machine is still not allowed after 30 days | off |
+| `fingerprint_required` | the app sent no fingerprint | off |
+
+Pass `--no-bind` to `issue_license.py` to issue an unbound licence. Open-source licences are never bound, and licences issued before binding existed have no `bind_machine`, so they behave as before. See SPEC.md section 5b.
+
+**The verifiers in `verifiers/` don't send a fingerprint yet.** An app built on them gets `fingerprint_required` for a bound licence, and paid features turn off at the next successful check. Until they do, issue paid licences with `--no-bind`.
 
 ### Expiry policy
 
@@ -100,26 +138,6 @@ python report_overused.py --application QuellDAP --firestore-project my-project
 ```
 
 Exit status: `0` nothing flagged, `1` at least one flagged, `2` usage or storage error. The script never revokes and never sends mail or messages. Schedule it with cron or Task Scheduler and pipe the output to email, Slack or a file as you prefer. Example: `python report_overused.py --json > overused.json || mail -s "Overused licences" you@example.com < overused.json`.
-| `regenerate-licenses ...` | Reissue every active license with a new signing key (key rotation). |
-| `sign-keylist` | Sign `keys.json` with `keys/root_private.pem` into `keylist.json`. Add `--revoked k0` to block a kid. |
-
-`--dry-run` shows what would change and changes nothing (revoke, reinstate, purge, regenerate, issue). `--yes` skips the prompt.
-
-```bat
-admin\list-licenses.bat
-admin\issue-license.bat --customer "Example Ltd" --application QuellDAP --client-email contact@example.com ^
-  --plan gated --features tier-2 --expires-days 365
-admin\revoke-license.bat LIC-20261117-ABC123
-```
-
-```bash
-./admin/list-licenses.sh --status active
-./admin/revoke-license.sh LIC-20261117-ABC123 --yes
-```
-
-Tiers are named feature sets in `tiers.json` (Free, Business, Premium, Enterprise for QuellDAP). Edit them in `admin/tier-editor.html`: drag each feature into a tier column, then download `tiers.json` into this folder. Issue with `--plan gated --tier premium`; the feature names are written into the license, so later edits never change issued licenses. The old names `basic`, `full`, `ultra`, `tier-1` and `tier-2` still work and map to Business, Premium, Enterprise, Business and Premium.
-
-The scripts call `license_admin.py`, `issue_license.py`, `purge_expired.py`, `regenerate_licenses.py` and `sign_keylist.py`, which you can also run directly. `--firestore-project` or `--json-path` on those overrides `.env`.
 
 ## Issue a license
 
@@ -339,7 +357,7 @@ Server-side gates, which refuse a paid route with HTTP 403 and can't be bypassed
 
 ## Online check
 
-If your app calls the server once a day, the signed reply tells it whether the license is `active`, `revoked`, `unknown`, or `limit_reached`:
+If your app calls the server once a day, the signed reply tells it whether the license is `active`, `revoked`, `unknown`, `limit_reached`, `fingerprint_required` or `fingerprint_blocked`:
 
 ```bash
 curl -s -X POST "https://YOUR_SERVICE_URL/v1/check" \
@@ -376,6 +394,7 @@ Statuses:
 - `active`: paid features stay on.
 - `revoked` or `unknown`: paid features turn off at the next successful check.
 - `limit_reached`: this install is beyond the license's seat limit, so paid features turn off.
+- `fingerprint_required` or `fingerprint_blocked`: a machine-bound licence was checked without a fingerprint, or from a machine still not allowed after 30 days. Paid features turn off. See [Machine binding](#machine-binding).
 
 Sign-in is never blocked.
 
@@ -387,9 +406,9 @@ Let users turn the online check off in settings.
 
 What the server stores:
 - `licenses`: license ID, customer name, contact email and phone (when given), application, plan, features, seat limit, dates, issuer URL, and status.
-- `installs`: license ID, a random install ID (`install_hash`), first and last seen times, and a SHA-256 hash of the install token. It never stores the token itself.
+- `installs`: license ID, a random install ID (`install_hash`), first and last seen times, and a SHA-256 hash of the install token. It never stores the token itself. For machine-bound licences it also keeps a SHA-256 of the app's fingerprint hash (`fingerprint_hash`, and `pending_since` for a machine waiting to be allowed), and the license keeps the `allowed_fingerprints` list.
 
-What it doesn't store: names, emails, IP addresses, or machine identifiers. Customer names are only in the `licenses` records you create.
+What it doesn't store: names, emails, IP addresses, or raw machine identifiers (only the hash of a hash above). Customer names are only in the `licenses` records you create.
 
 What is logged: the hosting platform keeps request logs, which include client IP addresses and the path. The app logs only rate-limited IPs. Set a retention period in your platform (for example, 30 days for Cloud Run logs) and tell customers what you keep.
 
@@ -402,17 +421,18 @@ Retention policy (for customers and your records):
 - Run `python purge_expired.py --firestore-project YOUR_PROJECT --dry-run` to list records past the 30 days. Run it without `--dry-run` to delete them. It asks you to type DELETE first. Run it on a schedule if you want it automatic.
 - To delete one record when a customer asks, delete the license and its install records in the Firestore console.
 
-Tell customers that the daily check sends the license ID and a random install ID to your server, and that you keep the records above, including their contact details, under the retention policy above.
+Tell customers that the daily check sends the license ID, a random install ID and, for machine-bound licences, a hash of the machine ID and hostname to your server, and that you keep the records above, including their contact details, under the retention policy above.
 
 ## Known limits
 
 - A leaked license file can still use up seats, since the file is the only thing a customer holds. Install tokens stop spoofing, not leaks. To free a seat, delete the install document in Firestore (or the JSON file). Consider a reset process for customers.
 - Installs created before install tokens existed have no token, so they get HTTP 403. Delete their install document so they activate again and get a token.
 - Rate limits are per instance, and the client IP comes from the last `X-Forwarded-For` entry. Add platform-level limits (Cloud Armor, AWS WAF, or similar) for a global cap.
+- Machine binding is a deterrent too: the fingerprint comes from the app, so a patched app can send any value. It stops casual copying of a license file and its cache to another machine.
 
 ## Use another database
 
-The server and the scripts talk to storage through one small interface, in `app/storage.py`. Any NoSQL database works if you implement these methods. The scripts (`issue_license.py`, `license_admin.py`, `regenerate_licenses.py`, `purge_expired.py`) use the same interface, so they work with any backend:
+The server and the scripts talk to storage through one small interface, in `app/storage.py`. Any NoSQL database works if you implement these methods. The scripts (`issue_license.py`, `license_admin.py`, `regenerate_licenses.py`, `purge_expired.py`, `report_overused.py`) use the same interface, so they work with any backend:
 
 | Method | What it does |
 |---|---|
@@ -424,9 +444,12 @@ The server and the scripts talk to storage through one small interface, in `app/
 | `list_licenses(status=None, application=None)` | Return license documents (each with `license_id`), optionally filtered. Used by the admin scripts. |
 | `put_license(license_id, doc)` | Create or replace a license document. Used by `issue_license.py`. |
 | `delete_license(license_id)` | Delete a license and its install records. Used by `purge_expired.py`. |
+| `list_installs(license_id)` | Return the license's install records (`install_hash`, `first_seen`, `last_seen`, `fingerprint_hash`, `pending_since`). Used by `report_overused.py` and `license_admin.py`. |
+| `set_install_fields(license_id, install_hash, fields)` | Merge fields into one install record. Used by the fingerprint check. |
+| `set_allowed_fingerprints(license_id, fingerprints)` | Replace the license's `allowed_fingerprints` list. Used by the fingerprint check and `allow-fingerprint`. |
 
 Steps:
-1. Subclass `Storage` in `app/storage.py`, and implement all eight methods. Use the `JsonStorage` and `FirestoreStorage` classes as examples.
+1. Subclass `Storage` in `app/storage.py`, and implement all eleven methods. Use the `JsonStorage` and `FirestoreStorage` classes as examples.
 2. Add a branch to `build_storage()` for your new name, for example `LICENSE_STORAGE=postgres`.
 3. Store the connection details in environment variables, not in code.
 4. Store installs with a unique key on `(license_id, install_hash)`, so a repeat check doesn't create a second seat.
@@ -445,10 +468,10 @@ class PostgresStorage(Storage):
             "SELECT license_id, status, plan, customer, max_installs FROM licenses WHERE license_id = %s",
             (license_id,)).fetchone()
         return dict(zip(["license_id", "status", "plan", "customer", "max_installs"], row)) if row else None
-    # ...implement the other seven methods the same way
+    # ...implement the other ten methods the same way
 ```
 
-Works with any SQL database. For DynamoDB, Cosmos DB, or MongoDB, use the same eight methods with that database's client.
+Works with any SQL database. For DynamoDB, Cosmos DB, or MongoDB, use the same eleven methods with that database's client.
 
 ## Run on other cloud platforms
 
@@ -461,7 +484,7 @@ The server reads only environment variables and mounted files, so it runs on any
 | Signing key | Secret Manager, mounted as a file | Key Vault, mounted as a file | Secrets Manager, mounted as a file | env var or file |
 | Deploy | `gcloud run deploy --source .` | `az containerapp up` | App Runner or ECS | App Platform or any Docker host |
 
-The `cosmos`, `dynamodb` and `postgres` adapters are stubs. Selecting one fails with a clear message until someone implements the eight storage methods. Everything else in the table works as shown. Keep the rule: never call a cloud's login system from app code, and read secrets only from environment variables or mounted files.
+The `cosmos`, `dynamodb` and `postgres` adapters are stubs. Selecting one fails with a clear message until someone implements the eleven storage methods. Everything else in the table works as shown. Keep the rule: never call a cloud's login system from app code, and read secrets only from environment variables or mounted files.
 
 The server is a standard FastAPI app in a Docker image, so it runs anywhere that runs containers.
 
@@ -592,7 +615,18 @@ Keep `LICENSE_SIGNING_KEY_PATH=` (empty). `.env` is copied into the image and se
 
 **3. Check it:** get the URL with `gcloud run services describe license-check --region europe-west1 --format="value(status.url)"`, then run the three checks in SKILL.md Step 3. On the first deploy you don't know the URL yet: deploy, read the URL, then deploy again with `LICENSE_ISSUER_URL` set to it (or to your own domain, if you map one).
 
-Redeploy with the same command after each change. Run `gcloud run revisions list --service license-check --region europe-west1` to see past revisions.
+### Redeploy after an update
+
+The `Dockerfile` clones `master` from GitHub during the build, so a redeploy picks up whatever is merged there. Your `keylist.json`, `root-public.pem` and `.env` come from the build folder.
+
+1. Merge the change into `master` on GitHub.
+2. Open a shell in the build folder (the one with the `Dockerfile`, `keylist.json`, `root-public.pem` and `.env`). If you keep that folder in a checkout of this repo, run `git pull` first so the `Dockerfile` is current too.
+3. Sign in if your session has expired: `gcloud auth login`.
+4. Run the deploy command from step 2 above, unchanged. It builds a new image and starts a new revision; traffic moves to it once it passes its health check.
+5. Check it: `curl -s https://YOUR_SERVICE_URL/v1/health` should print `{"ok":true}`, then run the three checks in SKILL.md Step 3.
+6. If something is wrong, send traffic back to the previous revision: `gcloud run revisions list --service license-check --region europe-west1`, then `gcloud run services update-traffic license-check --region europe-west1 --to-revisions REVISION_NAME=100`.
+
+No data migration is needed for tiers, the one-year expiry or machine binding: new fields are added to Firestore records as they are written, and old licences without `bind_machine` behave as before. The issuer scripts (`issue_license.py`, `license_admin.py`, `report_overused.py`) run on your PC, so update them with `git pull` and `.venv` pip install there, not on Cloud Run.
 
 ## Deploy the server (other options)
 

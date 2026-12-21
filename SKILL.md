@@ -41,7 +41,7 @@ Ask only what the chosen mode needs.
 1. **Mode.** Pick one:
    - **OpenSource:** adds a free license file (question 2). No keys, no checks. Record the mode, the app name, the license and its files in `licensing/licensing.md`, then stop.
    - **Subscription:** a signed license with an expiry date, checked at launch, with a 14-day grace period. Its license must carry the `subscription` plan, and every paid feature is on. The old `full` plan was merged into Subscription: never issue it, but licenses issued with it still verify as Subscription.
-   - **Gated:** a signed license listing features. Each paid feature checks its flag before it runs. Its license must carry the `gated` plan. It can have an end date (`--expires-days` or `--expires-on`), with the same 14-day grace period. Paid tiers (`--tier business`, `premium`, `enterprise`) default to one year when no expiry option is given; pass `--perpetual` for no end date. Paid plans are machine-bound by default (`--no-bind` turns it off): a new machine waits 30 days, then needs `license_admin.py allow-fingerprint`. See SPEC.md section 5b.
+   - **Gated:** a signed license listing features. Each paid feature checks its flag before it runs. Its license must carry the `gated` plan. It can have an end date (`--expires-days` or `--expires-on`), with the same 14-day grace period. Paid tiers (`--tier business`, `premium`, `enterprise`) default to one year when no expiry option is given; pass `--perpetual` for no end date. Paid plans are machine-bound by default (`--no-bind` turns it off): a new machine waits 30 days, then needs `license_admin.py allow-fingerprint`. See SPEC.md section 5b. The verifiers don't send a fingerprint yet, so issue paid licenses with `--no-bind` until they do.
 2. **License.** Which license the project is published under. Every mode gets one, and the templates are in `templates/licenses/` (its `README.md` says where each file goes). If that folder is not next to this skill, use the copy at https://github.com/usmanQNL/licensing-server/tree/master/templates/licenses. Show the user the options for their mode with a one-line description each, and recommend the default.
    - **OpenSource** (pick one): **MIT** (default, the shortest and most used), **Apache-2.0** (adds a patent grant and a `NOTICE` file), **BSD-2-Clause**, or **BSD-3-Clause** (also bars using the owner's name to promote derived products). Then offer two optional add-ons:
      - **DCO sign-off:** contributors sign off each commit. Adds `DCO`, `CONTRIBUTING.md` and the `.github/workflows/dco.yml` check.
@@ -383,7 +383,8 @@ python issue_license.py <key source> --customer "<CUSTOMER>" --application <app>
 admin/list-licenses.sh            # or admin\list-licenses.bat on Windows
 admin/revoke-license.sh <LICENSE_ID>
 python report_overused.py            # licences with more recent installs than seats (exit 1 if any); schedule it yourself
-# or: python license_admin.py <list / show / revoke / reinstate> <...>
+python license_admin.py allow-fingerprint <LICENSE_ID> <FINGERPRINT_HASH>   # let a new machine in (hash from `show`)
+# or: python license_admin.py <list / show / revoke / reinstate / allow-fingerprint> <...>
 ```
 
 ## Verifier and app wiring

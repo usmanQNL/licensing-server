@@ -218,7 +218,7 @@ def register_license(args, payload: dict) -> None:
         "issued_at": payload["issued_at"],
         "expires_at": payload.get("expires_at"),
         "issuer_url": payload.get("issuer_url"),
-        # Paid plans are bound to one machine fingerprint per seat (SPEC.md section 5a). --no-bind turns it off.
+        # Paid plans are bound to one machine fingerprint per seat (SPEC.md section 5b). --no-bind turns it off.
         "bind_machine": payload["plan"] != "opensource" and not args.no_bind,
     }
     store.put_license(payload["license_id"], doc)

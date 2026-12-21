@@ -95,7 +95,7 @@ class CheckRequest(BaseModel):
     # Sent by the app on every check after the first. The server issued it on activation.
     install_token: str | None = Field(default=None, max_length=128)
     # Machine fingerprint hash from the app (a hash of the machine ID and hostname, never the raw values).
-    # Required for paid plans. See SPEC.md section 5a.
+    # Required for paid plans. See SPEC.md section 5b.
     fingerprint: str | None = Field(default=None, min_length=16, max_length=128)
 
 
