@@ -586,6 +586,117 @@ On Windows, use `%USERPROFILE%\.config\licensing\private.pem` and `set LICENSE_S
 
 The root key (`keys/root_private.pem`) is not used by these scripts. It is only used offline by `sign_keylist.py`.
 
+## Set up the server on Google Cloud
+
+This walks through a first install on Google Cloud: Firestore for the license store, Secret Manager for the signing key, and Cloud Run for the online check. It is written for Windows and PowerShell, with the Linux or Mac form given where it differs. Run every step on your own PC, and never commit anything from this list to git.
+
+You need: the `gcloud` CLI signed in (`gcloud auth login`), Python 3.11 or newer with this repo's `requirements.txt` installed, and a Google Cloud project with billing turned on. This guide uses `YOUR_PROJECT` and region `europe-west1`. Replace them everywhere.
+
+**1. Set the project and turn on the services**
+
+```bash
+gcloud config set project YOUR_PROJECT
+gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com secretmanager.googleapis.com firestore.googleapis.com
+```
+
+**2. Create the Firestore database (once)**
+
+```bash
+gcloud firestore databases create --location=europe-west1 --project=YOUR_PROJECT
+```
+
+Use Native mode, which is the default. The server stores licences and install records here. The `licenses` collection fills in as you issue licences.
+
+**3. Create the signing key and store it in Secret Manager (once)**
+
+This key signs every licence and every online check reply. Anyone who has it can issue licences, so keep the copy on your PC short-lived.
+
+Make the key, writing it to a file outside the repo (use `python3` on Linux or Mac):
+
+```bash
+mkdir -p ~/.config/licensing
+python -c "from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey as K; from cryptography.hazmat.primitives import serialization as s; open('private.pem','wb').write(K.generate().private_bytes(s.Encoding.PEM, s.PrivateFormat.PKCS8, s.NoEncryption()))"
+```
+
+Store it, then delete the local copy:
+
+```bash
+gcloud secrets create license-signing-key --project YOUR_PROJECT --replication-policy=automatic
+gcloud secrets versions add license-signing-key --project YOUR_PROJECT --data-file=private.pem
+```
+
+On Windows PowerShell, `private.pem` is written to the current folder by the same command. Delete the local file once the secret is stored (`del private.pem`, or `rm private.pem` on Linux and Mac). To sign later, read it back with `gcloud secrets versions access latest --secret license-signing-key --project YOUR_PROJECT` instead of keeping a copy. Keep the same key forever: rotating it is covered in [Key rotation](#key-rotation-kid).
+
+**4. Create the root key (once, offline)**
+
+The root key signs the key list, so apps can trust new signing keys without an update. It is never stored in the cloud.
+
+```bash
+python sign_keylist.py init-root --out keys/root_private.pem
+```
+
+This writes `keys/root_private.pem` (keep it offline, and put a backup on a USB stick in a safe place) and `keys/root-public.pem`. The public key ships inside your apps. Losing the root key means every app must be updated before it trusts a new key.
+
+**5. Build the signed key list**
+
+Add the public half of the signing key to `keys.json`, reading the key straight from Secret Manager so it is never saved:
+
+```bash
+gcloud secrets versions access latest --secret license-signing-key --project YOUR_PROJECT | python sign_keylist.py make-keys --kid k1 --key-stdin --out keys.json
+python sign_keylist.py sign --root-key-file keys/root_private.pem --keys keys.json --out keylist.json
+```
+
+`keys.json` holds public keys only. `keylist.json` is the signed list the server serves at `GET /v1/keys`.
+
+**6. Get the Firestore service key (not needed on Cloud Run)**
+
+Cloud Run uses its own service account, so it needs no key file. Step 7 sets the permissions it needs. Only download a key (`gcp-sa.json`) when you run the issuer or the scripts from your PC against Firestore with `GOOGLE_APPLICATION_CREDENTIALS`. Create one in the Google Cloud console under IAM and admin, Service accounts, then Keys, then Add key, JSON. Keep the file outside the repo, and never commit it.
+
+**7. Give the Cloud Run service account access**
+
+```bash
+PROJECT_NUMBER=$(gcloud projects describe YOUR_PROJECT --format="value(projectNumber)")
+gcloud secrets add-iam-policy-binding license-signing-key --member="serviceAccount:$PROJECT_NUMBER-compute@developer.gserviceaccount.com" --role=roles/secretmanager.secretAccessor --project YOUR_PROJECT
+gcloud projects add-iam-policy-binding YOUR_PROJECT --member="serviceAccount:$PROJECT_NUMBER-compute@developer.gserviceaccount.com" --role=roles/datastore.user
+```
+
+On Windows PowerShell, replace `$(...)` with the number that `gcloud projects describe YOUR_PROJECT --format="value(projectNumber)"` prints.
+
+**8. Fill the build folder**
+
+Make one folder, outside the repo if you like, and put these in it:
+
+| File | Where it comes from |
+|---|---|
+| `Dockerfile`, `.gcloudignore` | copy from this repo |
+| `keylist.json` | step 5 |
+| `root-public.pem` | step 4 (`keys/root-public.pem`). It goes in the build folder and inside each app |
+| `.env` | copy `.env.example` and set `LICENSE_STORAGE=firestore`, `LICENSE_FIRESTORE_PROJECT=YOUR_PROJECT`, `LICENSE_ISSUER_URL` (set it after step 9) |
+
+Then follow [Deploy to Cloud Run](#deploy-to-cloud-run) from step 1 there, which runs the deploy from this folder.
+
+**9. Deploy, then set the issuer URL**
+
+Deploy as in [Deploy to Cloud Run](#deploy-to-cloud-run). Get the service URL with `gcloud run services describe license-check --region europe-west1 --format="value(status.url)"`, put it in `.env` as `LICENSE_ISSUER_URL`, and deploy once more. The URL must start with `https`.
+
+**10. Check it works**
+
+```bash
+curl -s https://YOUR_SERVICE_URL/v1/health
+```
+
+It should print `{"ok":true}`. Then run the three checks in `SKILL.md`, Step 3.
+
+**11. Issue a first test licence**
+
+From the repo, with the key read from Secret Manager (so nothing is written to disk):
+
+```bash
+python issue_license.py --customer "Test Ltd" --application QuellDAP --plan subscription --client-email you@example.com --expires-days 30 --key-secret license-signing-key --project YOUR_PROJECT --issuer-url https://YOUR_SERVICE_URL --firestore-project YOUR_PROJECT --dry-run
+```
+
+Drop `--dry-run` to write it. The licence file goes to `licenses/<application>/`. Send it to the customer, and never send the signing key.
+
 ## Files needed to build
 
 Put these in the same folder as the `Dockerfile`:
