@@ -45,6 +45,18 @@ class Storage(ABC):
     def delete_license(self, license_id: str) -> None:
         """Delete the license document and all of its install records. Missing ids are ignored."""
 
+    @abstractmethod
+    def list_installs(self, license_id: str) -> list[dict]:
+        """Return the install records of one license: install_hash, first_seen, last_seen (and token_hash)."""
+
+    @abstractmethod
+    def set_install_fields(self, license_id: str, install_hash: str, fields: dict) -> None:
+        """Merge fields into one install record (fingerprint_hash, pending_since). Used by the fingerprint check."""
+
+    @abstractmethod
+    def set_allowed_fingerprints(self, license_id: str, fingerprints: list[str]) -> None:
+        """Replace the license's allowed fingerprint hashes (SPEC.md section 6)."""
+
 
 class JsonStorage(Storage):
     """Single JSON file. For local development and tests only."""
@@ -118,6 +130,27 @@ class JsonStorage(Storage):
             data["installs"] = {k: v for k, v in data["installs"].items() if not k.startswith(prefix)}
             self._write(data)
 
+    def list_installs(self, license_id):
+        prefix = f"{license_id}:"
+        return [{"install_hash": key[len(prefix):], **record}
+                for key, record in self._read()["installs"].items() if key.startswith(prefix)]
+
+    def set_install_fields(self, license_id, install_hash, fields):
+        with self._lock:
+            data = self._read()
+            key = f"{license_id}:{install_hash}"
+            if key in data["installs"]:
+                data["installs"][key].update(fields)
+                self._write(data)
+
+    def set_allowed_fingerprints(self, license_id, fingerprints):
+        with self._lock:
+            data = self._read()
+            if license_id not in data["licenses"]:
+                raise KeyError(license_id)
+            data["licenses"][license_id]["allowed_fingerprints"] = list(fingerprints)
+            self._write(data)
+
 
 class FirestoreStorage(Storage):
     """Google Cloud Firestore. Uses Application Default Credentials."""
@@ -180,6 +213,16 @@ class FirestoreStorage(Storage):
         batch.delete(self.db.collection("licenses").document(license_id))
         batch.commit()
 
+    def list_installs(self, license_id):
+        query = self.db.collection("installs").where("license_id", "==", license_id)
+        return [snap.to_dict() for snap in query.stream()]
+
+    def set_install_fields(self, license_id, install_hash, fields):
+        self.db.collection("installs").document(f"{license_id}:{install_hash}").set(fields, merge=True)
+
+    def set_allowed_fingerprints(self, license_id, fingerprints):
+        self.db.collection("licenses").document(license_id).update({"allowed_fingerprints": list(fingerprints)})
+
 
 # ---- Adapter stubs for other clouds and databases ----------------------------------
 # Each stub selects by LICENSE_STORAGE and fails with a clear message until it is implemented.
@@ -192,10 +235,11 @@ class _StubStorage(Storage):
     def _fail(self, *a, **k):
         raise NotImplementedError(
             f"LICENSE_STORAGE={self.name} is not implemented yet. {self.hint} "
-            "Copy the FirestoreStorage class as a template, then implement the eight methods.")
+            "Copy the FirestoreStorage class as a template, then implement the eleven methods.")
 
     get_license = get_install = save_install = set_license_status = count_installs = _fail
-    list_licenses = put_license = delete_license = _fail
+    list_licenses = put_license = delete_license = list_installs = _fail
+    set_install_fields = set_allowed_fingerprints = _fail
 
     def __init__(self, *a, **k):
         self._fail()

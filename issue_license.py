@@ -29,6 +29,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from app.keysource import KeySourceError, describe, load_signing_key  # noqa: E402
 
 PLANS = ("opensource", "subscription", "gated", "full")  # "full" is a legacy alias for "subscription"
+PAID_DEFAULT_EXPIRY_DAYS = 365  # paid tiers (--tier business, premium, enterprise) default to one year
 
 
 def canonical_bytes(payload: dict) -> bytes:
@@ -77,6 +78,10 @@ def parse_args():
     p.add_argument("--max-installs", type=int, default=1,
                    help="How many installs this license covers (seat limit, enforced by the online check). Default 1.")
     p.add_argument("--expires-on", help="Expiry date, YYYY-MM-DD (UTC). Overrides --expires-days.")
+    p.add_argument("--no-bind", action="store_true",
+                   help="Do not bind the licence to machine fingerprints (paid plans are bound by default).")
+    p.add_argument("--perpetual", action="store_true",
+                   help="No expiry. Paid tiers otherwise expire after 365 days when no expiry option is given.")
     p.add_argument("--issuer-url", default=os.environ.get("LICENSE_ISSUER_URL", ""),
                    help="URL of the licensing server that issued this license, signed into the license as issuer_url. "
                         "Apps send the online check there. Must be https (http only for localhost). "
@@ -167,6 +172,9 @@ def main():
         payload["expires_at"] = expires.strftime("%Y-%m-%dT%H:%M:%SZ")
     elif args.expires_days:
         payload["expires_at"] = (now + timedelta(days=args.expires_days)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    elif args.tier and args.tier != "free" and not args.perpetual:
+        # Policy: paid tiers expire after a year unless the issuer asks for perpetual.
+        payload["expires_at"] = (now + timedelta(days=PAID_DEFAULT_EXPIRY_DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
     if args.plan == "gated" and not payload["features"]:
         print("warning: gated license has no features, so nothing can be unlocked", file=sys.stderr)
@@ -210,6 +218,8 @@ def register_license(args, payload: dict) -> None:
         "issued_at": payload["issued_at"],
         "expires_at": payload.get("expires_at"),
         "issuer_url": payload.get("issuer_url"),
+        # Paid plans are bound to one machine fingerprint per seat (SPEC.md section 5a). --no-bind turns it off.
+        "bind_machine": payload["plan"] != "opensource" and not args.no_bind,
     }
     store.put_license(payload["license_id"], doc)
     target = args.firestore_project and f"Firestore project {args.firestore_project}" or args.json_path or "the server's storage"

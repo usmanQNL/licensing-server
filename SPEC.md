@@ -127,6 +127,14 @@ On first activation the payload also has `install_token`.
 - Network errors never block sign-in.
 - Nothing is encrypted. License files, replies and key lists are readable JSON. The Ed25519 signature makes them tamper-evident, not secret.
 
+### 5b. Machine fingerprint binding (server-side, bound licences only)
+
+- A licence with `bind_machine` set (issued for every paid plan unless `--no-bind`) is bound to machines. The app sends `fingerprint`: a hash of the machine ID and hostname, 16 to 128 characters, never the raw values. Without it the reply is `fingerprint_required`.
+- The licence record holds `allowed_fingerprints`, at most `max_installs` hashes. The first machines fill those seats automatically.
+- A new fingerprint on an install that holds a seat is `pending` for 30 days. The reply stays `active` and adds `"fingerprint": "pending"` and `grace_until`.
+- After 30 days it is `fingerprint_blocked`. Paid features turn off until an admin allows the machine: `license_admin.py allow-fingerprint LIC_ID FINGERPRINT [--replace OLD]`.
+- `fingerprint_required` and `fingerprint_blocked` are blocking statuses. Verifiers must treat any status other than `active` as off, as they already do for `limit_reached`.
+
 ### 5a. License cache file
 
 Everything the app fetches lives in one JSON file per install:

@@ -94,10 +94,45 @@ class CheckRequest(BaseModel):
     install_hash: str = Field(min_length=8, max_length=128)
     # Sent by the app on every check after the first. The server issued it on activation.
     install_token: str | None = Field(default=None, max_length=128)
+    # Machine fingerprint hash from the app (a hash of the machine ID and hostname, never the raw values).
+    # Required for paid plans. See SPEC.md section 5a.
+    fingerprint: str | None = Field(default=None, min_length=16, max_length=128)
 
 
 def _token_hash(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+PENDING_DAYS = timedelta(days=30)
+
+
+def _fingerprint_check(lic: dict, req: "CheckRequest", install: dict | None, seen: datetime,
+                       seen_iso: str) -> tuple[str, dict | None, dict | None]:
+    """Return (status, extra reply fields, install fields to store) for a bound license's machine fingerprint.
+    Only licences with bind_machine set (issued for paid plans by default) are checked.
+
+    The first machine fills the license's seats in the allowed list. Any other fingerprint is pending
+    for PENDING_DAYS, then blocked until an admin adds it to the allowed list (license_admin.py allow-fingerprint)."""
+    if not lic.get("bind_machine"):
+        return "active", None, None
+    if not req.fingerprint:
+        return "fingerprint_required", None, None
+    fp = _token_hash(req.fingerprint)
+    allowed = list(lic.get("allowed_fingerprints", []))
+    if fp in allowed:
+        return "active", {"fingerprint": "ok"}, {"fingerprint_hash": fp, "pending_since": None}
+    if len(allowed) < int(lic.get("max_installs", 1)) and install is None:
+        storage.set_allowed_fingerprints(req.license_id, allowed + [fp])
+        return "active", {"fingerprint": "ok"}, {"fingerprint_hash": fp, "pending_since": None}
+    if install is not None and install.get("fingerprint_hash") == fp and install.get("pending_since"):
+        since = install["pending_since"]
+    else:
+        since = seen_iso
+    since_dt = datetime.strptime(since, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    if seen - since_dt > PENDING_DAYS:
+        return "fingerprint_blocked", None, {"fingerprint_hash": fp, "pending_since": since}
+    grace_until = (since_dt + PENDING_DAYS).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return "active", {"fingerprint": "pending", "grace_until": grace_until}, {"fingerprint_hash": fp, "pending_since": since}
 
 
 @app.get("/v1/health")
@@ -148,9 +183,14 @@ def check(req: CheckRequest):
         status = "active"
         issued_token = secrets.token_urlsafe(32)
 
+    extra, install_fields = None, None
+    if status == "active":
+        status, extra, install_fields = _fingerprint_check(lic, req, install, seen, seen_iso)
     if status == "active":
         token_hash = _token_hash(issued_token) if issued_token else None
         storage.save_install(req.license_id, req.install_hash, seen_iso, token_hash=token_hash)
+        if install_fields:
+            storage.set_install_fields(req.license_id, req.install_hash, install_fields)
 
     payload = {
         "v": 1,
@@ -164,4 +204,6 @@ def check(req: CheckRequest):
         payload["issuer_url"] = ISSUER_URL
     if issued_token:
         payload["install_token"] = issued_token
+    if extra:
+        payload.update(extra)
     return sign_payload(signing_key, payload, kid=os.environ.get("LICENSE_KID", "k1"))
