@@ -75,6 +75,10 @@ On Linux and Mac: `python3 -m venv .venv && .venv/bin/pip install -r requirement
 | `reinstate-license LIC-...` | Set a revoked license back to active. Asks to confirm. |
 | `purge-expired` | Delete licenses that expired more than 30 days ago, with their installs. Asks to confirm. |
 
+### Expiry policy
+
+`issue_license.py` gives paid tiers (`--tier business`, `premium`, `enterprise`) a one-year expiry when no `--expires-days` or `--expires-on` is given. Pass `--perpetual` to issue one with no end date. Free tier and plan-only licences stay perpetual unless you pass an expiry.
+
 ### Find possibly shared licences
 
 `report_overused.py` lists licences whose installs checked in more often than their seats allow. A licence is flagged when the number of distinct install hashes seen in the last `--days` days (default 30) is greater than its `max_installs`. Revoked licences are skipped.
