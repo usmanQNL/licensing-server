@@ -1,0 +1,10 @@
+# What `gcloud run deploy --source .` uploads to Cloud Build.
+# Without this file gcloud skips everything in .gitignore, which includes keylist.json,
+# root-public.pem and .env, so the build fails at COPY. The Dockerfile clones the app
+# code from GitHub, so only these files are needed. Private keys are never uploaded.
+*
+!Dockerfile
+!keylist.json
+!root-public.pem
+!.env
+!gcp-sa.json

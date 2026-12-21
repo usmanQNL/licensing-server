@@ -580,6 +580,7 @@ Put these in the same folder as the `Dockerfile`:
 | File | What it is | Made by |
 |---|---|---|
 | `Dockerfile` | the build recipe | this repo |
+| `.gcloudignore` | tells `gcloud run deploy --source .` which files to upload (Cloud Run only) | this repo |
 | `keylist.json` | your signed key list | `sign_keylist.py` on your PC |
 | `root-public.pem` | the root public key | `sign_keylist.py init-root` |
 | `.env` | settings (copy `.env.example`) | you |
@@ -596,7 +597,7 @@ Copy `.env.example` to `.env` in the repo root and fill it in. The server and ev
 
 ## Deploy to Cloud Run
 
-Run these from the folder that holds the `Dockerfile`, `keylist.json`, `root-public.pem` and `.env`. Cloud Build builds the image in Google Cloud. If `gcloud` reports "Building using Buildpacks", you are in the wrong folder.
+Run these from the folder that holds the `Dockerfile`, `keylist.json`, `root-public.pem` and `.env`. Cloud Build builds the image in Google Cloud. `.gcloudignore` sets what is uploaded: only those four files (and `gcp-sa.json` if present). Keep it in that folder. Without it, `gcloud` skips everything in `.gitignore`, which includes `keylist.json`, `root-public.pem` and `.env`, and the build fails at `COPY` with "not found". If `gcloud` reports "Building using Buildpacks", you are in the wrong folder.
 
 **1. One-time setup** (replace the project ID if yours differs):
 ```
