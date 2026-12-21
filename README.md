@@ -690,3 +690,14 @@ Copyright 2026 Usman Ahmad.
 Licensed under the [Apache License, Version 2.0](LICENSE). See [NOTICE](NOTICE) for attribution.
 
 The license templates in `templates/licenses/` are separate: the skill copies them into the projects you apply it to, and they do not change this repo's license. The standard license texts keep their own terms and copyright notices.
+
+## Install as a plugin
+
+This repo is also a Claude Code plugin, `licensing`, listed in the `pigeonholes` marketplace (in the `distribution` repo). It gives you the add-licensing skill and two commands: `/licensing:issue-licence` (dry run first, then issues after you confirm) and `/licensing:overuse-report` (runs `report_overused.py`).
+
+```
+/plugin marketplace add usmanQNL/distribution
+/plugin install licensing@pigeonholes
+```
+
+Install `distribution@pigeonholes` as well if you want release builds. Each plugin has its own version in its `plugin.json`.
