@@ -1,0 +1,20 @@
+{
+  "name": "licensing",
+  "version": "0.1.0",
+  "author": {
+    "name": "usmanQNL"
+  },
+  "description": "Add licensing to a project: signed licence files, online check and feature gating, plus the issuer and overuse-report commands.",
+  "license": "Apache-2.0",
+  "homepage": "https://github.com/usmanQNL/licensing-server",
+  "repository": "https://github.com/usmanQNL/licensing-server",
+  "keywords": [
+    "licensing",
+    "license-keys",
+    "paywall",
+    "ed25519"
+  ],
+  "skills": [
+    "."
+  ]
+}
