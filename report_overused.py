@@ -50,7 +50,8 @@ def find_overused(store, days: int = 30, now: datetime | None = None, applicatio
             "max_installs": seats,
             "recent_installs": len(recent),
             "installs": [{"install_hash": rec["install_hash"], "first_seen": rec.get("first_seen", ""),
-                          "last_seen": rec["last_seen"]} for rec in recent],
+                          "last_seen": rec["last_seen"], "fingerprint_hash": rec.get("fingerprint_hash")}
+                         for rec in recent],
         })
     return sorted(flagged, key=lambda item: item["license_id"])
 

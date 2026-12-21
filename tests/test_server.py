@@ -38,8 +38,11 @@ def client(tmp_path, monkeypatch):
     return TestClient(main.app), key.public_key()
 
 
-def check(client, lid, install="install-000001"):
-    return client.post("/v1/check", json={"license_id": lid, "install_hash": install}).json()
+def check(client, lid, install="install-000001", fingerprint="fp-machine-0000000001"):
+    body = {"license_id": lid, "install_hash": install}
+    if fingerprint:
+        body["fingerprint"] = fingerprint
+    return client.post("/v1/check", json=body).json()
 
 
 def test_active_license_is_signed(client):
@@ -66,7 +69,7 @@ def test_seat_limit(client):
     assert check(c, "ACTIVE", "install-CCCCCC")["payload"]["status"] == "limit_reached"
     # The install that holds a seat is still allowed, with its token.
     again = c.post("/v1/check", json={"license_id": "ACTIVE", "install_hash": "install-AAAAAA",
-                                      "install_token": token}).json()
+                                      "install_token": token, "fingerprint": "fp-machine-0000000001"}).json()
     assert again["payload"]["status"] == "active"
 
 
@@ -74,13 +77,14 @@ def test_install_token_required(client):
     c, _ = client
     token = check(c, "ACTIVE", "install-DDDDDD")["payload"]["install_token"]
     # Without the token, or with a wrong one, a known install is refused.
-    no_token = c.post("/v1/check", json={"license_id": "ACTIVE", "install_hash": "install-DDDDDD"})
+    no_token = c.post("/v1/check", json={"license_id": "ACTIVE", "install_hash": "install-DDDDDD",
+                                         "fingerprint": "fp-machine-0000000001"})
     assert no_token.status_code == 403
     wrong = c.post("/v1/check", json={"license_id": "ACTIVE", "install_hash": "install-DDDDDD",
-                                      "install_token": "forged"})
+                                      "install_token": "forged", "fingerprint": "fp-machine-0000000001"})
     assert wrong.status_code == 403
     ok = c.post("/v1/check", json={"license_id": "ACTIVE", "install_hash": "install-DDDDDD",
-                                   "install_token": token})
+                                   "install_token": token, "fingerprint": "fp-machine-0000000001"})
     assert ok.status_code == 200
 
 

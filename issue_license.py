@@ -78,6 +78,8 @@ def parse_args():
     p.add_argument("--max-installs", type=int, default=1,
                    help="How many installs this license covers (seat limit, enforced by the online check). Default 1.")
     p.add_argument("--expires-on", help="Expiry date, YYYY-MM-DD (UTC). Overrides --expires-days.")
+    p.add_argument("--no-bind", action="store_true",
+                   help="Do not bind the licence to machine fingerprints (paid plans are bound by default).")
     p.add_argument("--perpetual", action="store_true",
                    help="No expiry. Paid tiers otherwise expire after 365 days when no expiry option is given.")
     p.add_argument("--issuer-url", default=os.environ.get("LICENSE_ISSUER_URL", ""),
@@ -216,6 +218,8 @@ def register_license(args, payload: dict) -> None:
         "issued_at": payload["issued_at"],
         "expires_at": payload.get("expires_at"),
         "issuer_url": payload.get("issuer_url"),
+        # Paid plans are bound to one machine fingerprint per seat (SPEC.md section 5a). --no-bind turns it off.
+        "bind_machine": payload["plan"] != "opensource" and not args.no_bind,
     }
     store.put_license(payload["license_id"], doc)
     target = args.firestore_project and f"Firestore project {args.firestore_project}" or args.json_path or "the server's storage"

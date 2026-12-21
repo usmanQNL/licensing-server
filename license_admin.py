@@ -9,7 +9,7 @@ Examples:
   python license_admin.py --json-path dev-data.json show LIC-20261110-ABC123
   python license_admin.py --firestore-project P revoke LIC-20261110-ABC123
 
-`revoke` and `reinstate` ask for confirmation unless --yes is given. Add --dry-run to see what would change.
+`revoke`, `reinstate` and `allow-fingerprint` ask for confirmation unless --yes is given. Add --dry-run to see what would change.
 """
 import argparse
 import json
@@ -36,6 +36,38 @@ def set_status(store, license_id, status, args):
     print("done. The next online check picks this up.")
 
 
+def allow_fingerprint(store, license_id, fingerprint, args):
+    """Add a checked-in machine fingerprint to a license's allowed list (SPEC.md section 5a)."""
+    doc = store.get_license(license_id)
+    if doc is None:
+        sys.exit(f"error: no license {license_id}")
+    allowed = list(doc.get("allowed_fingerprints", []))
+    if fingerprint in allowed:
+        print(f"{license_id}: that fingerprint is already allowed")
+        return
+    seen = {rec.get("fingerprint_hash") for rec in store.list_installs(license_id)}
+    if fingerprint not in seen:
+        sys.exit("error: that fingerprint has not checked in for this license. Copy it from the report or show output.")
+    limit = int(doc.get("max_installs", 1))
+    if len(allowed) >= limit:
+        if not args.replace:
+            sys.exit(f"error: the allowed list is full ({len(allowed)} of {limit}). Pass --replace FINGERPRINT to remove one.")
+        if args.replace not in allowed:
+            sys.exit("error: --replace is not on the allowed list")
+        allowed.remove(args.replace)
+    allowed.append(fingerprint)
+    print(f"{license_id}: allow {fingerprint[:12]}...")
+    if args.dry_run:
+        print("dry run: nothing changed")
+        return
+    if not args.yes:
+        answer = input("Allow this machine on the license? [y/N] ").strip().lower()
+        if answer != "y":
+            sys.exit("cancelled")
+    store.set_allowed_fingerprints(license_id, allowed)
+    print("done. The next online check picks this up.")
+
+
 def main():
     p = argparse.ArgumentParser(description="Manage licenses.")
     backend = p.add_mutually_exclusive_group()
@@ -54,9 +86,15 @@ def main():
     sub.add_parser("show", help="Show one license.").add_argument("license_id")
     sub.add_parser("revoke", help="Set status to revoked.", parents=[flags]).add_argument("license_id")
     sub.add_parser("reinstate", help="Set status back to active.", parents=[flags]).add_argument("license_id")
+    af = sub.add_parser("allow-fingerprint", help="Allow a machine fingerprint on a license.", parents=[flags])
+    af.add_argument("license_id")
+    af.add_argument("fingerprint", help="The fingerprint hash, as the report shows it.")
+    af.add_argument("--replace", help="Fingerprint to remove when the allowed list is full.")
     args = p.parse_args()
 
     store = build_admin_storage(args.firestore_project, args.json_path)
+    if args.command == "allow-fingerprint":
+        return allow_fingerprint(store, args.license_id, args.fingerprint, args)
     if args.command == "list":
         docs = store.list_licenses(status=args.status, application=args.application)
         if not docs:
