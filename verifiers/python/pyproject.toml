@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pigeonholes-licensing"
+version = "0.1.0"
+description = "Licence checks for Python apps: Ed25519 signatures, expiry, and the 30-day check-in window, behind one check_license call."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.9"
+keywords = ["licensing", "license", "ed25519", "subscription"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: OS Independent",
+]
+dependencies = ["cryptography>=42"]
+
+[project.urls]
+Homepage = "https://github.com/usmanQNL/licensing-server"
+Source = "https://github.com/usmanQNL/licensing-server/tree/master/verifiers/python"
+
+[tool.setuptools]
+py-modules = ["licensing"]
