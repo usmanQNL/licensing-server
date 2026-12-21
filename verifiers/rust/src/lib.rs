@@ -213,7 +213,18 @@ pub fn check_online_reply_for_issuer(text: &str, keys: Keys, license_id: &str, i
     }
 
     let (active, reason) = match status.as_str() {
+        "active" if payload.get("fingerprint").and_then(|f| f.as_str()) == Some("pending") => {
+            let until = payload.get("grace_until").and_then(|g| g.as_str()).unwrap_or("");
+            return OnlineResult {
+                active: true,
+                status,
+                reason: format!("active; this machine is waiting to be allowed until {until}"),
+                fresh: true,
+            };
+        }
         "active" => (true, "active"),
+        "fingerprint_required" => (false, "this license is bound to machines and the check sent no fingerprint"),
+        "fingerprint_blocked" => (false, "this machine is not allowed on the license; ask the issuer to allow it"),
         "limit_reached" => (false, "seat limit reached for this license"),
         "revoked" => (false, "license revoked"),
         _ => {
@@ -339,4 +350,62 @@ pub fn find_license_cache(app_name: &str, project_root: &std::path::Path) -> std
         Some(v) => project_root.join(v),
         None => default_cache_file(&find_license_file(app_name, project_root)),
     }
+}
+
+// ---- Machine fingerprint (SPEC.md section 5b) ----
+// The app sends this as `fingerprint` in its POST /v1/check body. Unbound licenses ignore it.
+
+const FINGERPRINT_PREFIX: &str = "licensing-fp-v1";
+
+/// Lowercase hex SHA-256 of "licensing-fp-v1\n<license_id>\n<machine_id>\n<hostname>", with machine_id
+/// trimmed and hostname trimmed and lowercased. The raw values never leave the machine.
+pub fn fingerprint_from(license_id: &str, machine_id: &str, hostname: &str) -> String {
+    use sha2::{Digest, Sha256};
+    let text = format!("{FINGERPRINT_PREFIX}\n{license_id}\n{}\n{}", machine_id.trim(), hostname.trim().to_lowercase());
+    Sha256::digest(text.as_bytes()).iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn command_output(program: &str, args: &[&str]) -> Option<String> {
+    let out = std::process::Command::new(program).args(args).output().ok()?;
+    out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+/// The OS machine ID: /etc/machine-id on Linux, MachineGuid on Windows, IOPlatformUUID on macOS. "" if unreadable.
+pub fn read_machine_id() -> String {
+    if cfg!(windows) {
+        let out = command_output("reg", &["query", r"HKLM\SOFTWARE\Microsoft\Cryptography", "/v", "MachineGuid"]).unwrap_or_default();
+        return out.lines().find(|l| l.contains("MachineGuid")).and_then(|l| l.split_whitespace().last()).unwrap_or("").to_string();
+    }
+    if cfg!(target_os = "macos") {
+        let out = command_output("ioreg", &["-rd1", "-c", "IOPlatformExpertDevice"]).unwrap_or_default();
+        return out
+            .lines()
+            .find(|l| l.contains("IOPlatformUUID"))
+            .and_then(|l| l.split('=').last())
+            .map(|v| v.trim().trim_matches('"').to_string())
+            .unwrap_or_default();
+    }
+    for path in ["/etc/machine-id", "/var/lib/dbus/machine-id"] {
+        if let Ok(v) = std::fs::read_to_string(path) {
+            if !v.trim().is_empty() {
+                return v.trim().to_string();
+            }
+        }
+    }
+    String::new()
+}
+
+/// The OS hostname, from the `hostname` command, else COMPUTERNAME or HOSTNAME.
+pub fn read_hostname() -> String {
+    command_output("hostname", &[])
+        .map(|h| h.trim().to_string())
+        .filter(|h| !h.is_empty())
+        .or_else(|| std::env::var("COMPUTERNAME").ok())
+        .or_else(|| std::env::var("HOSTNAME").ok())
+        .unwrap_or_default()
+}
+
+/// fingerprint_from() for this machine.
+pub fn machine_fingerprint(license_id: &str) -> String {
+    fingerprint_from(license_id, &read_machine_id(), &read_hostname())
 }

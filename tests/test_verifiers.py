@@ -84,3 +84,17 @@ def test_evaluate_ignores_reply_from_another_issuer():
                         now=NOW).valid_for_paid_features
     # A revoke signed for another server is not trusted for this license, so the local license decides.
     assert evaluate(lic, pem, "subscription", "LIC-1", reply_text=by_name["different_issuer"], now=NOW).valid_for_paid_features
+
+
+def test_fingerprint_cases():
+    from licensing import fingerprint_from
+    for case in CASES["fingerprint_cases"]:
+        assert fingerprint_from(case["license_id"], case["machine_id"], case["hostname"]) == case["fingerprint"], case
+
+
+def test_fingerprint_replies():
+    for case in CASES["fingerprint_replies"]:
+        result = check_online_reply(case["reply"], CASES["public_key_pem"], case["license_id"], now=NOW)
+        assert result.active == case["expect_active"], case["name"]
+        if not case["expect_active"]:
+            assert result.status == case["name"]  # the status is kept, not folded into "unknown"

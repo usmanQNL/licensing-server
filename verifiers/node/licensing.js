@@ -123,7 +123,14 @@ function checkOnlineReply(text, keys, licenseId, { now = Date.now(), lastSeen = 
   if (now > parseTime(validUntil)) return { active: false, status, reason: 'cached reply is too old, check again', validUntil, fresh: false };
 
   const fresh = true;
-  if (status === 'active') return { active: true, status, reason: 'active', validUntil, fresh };
+  if (status === 'active') {
+    if (payload.fingerprint === 'pending') {
+      return { active: true, status, reason: `active; this machine is waiting to be allowed until ${payload.grace_until || ''}`, validUntil, fresh };
+    }
+    return { active: true, status, reason: 'active', validUntil, fresh };
+  }
+  if (status === 'fingerprint_required') return { active: false, status, reason: 'this license is bound to machines and the check sent no fingerprint', validUntil, fresh };
+  if (status === 'fingerprint_blocked') return { active: false, status, reason: 'this machine is not allowed on the license; ask the issuer to allow it', validUntil, fresh };
   if (status === 'limit_reached') return { active: false, status, reason: 'seat limit reached for this license', validUntil, fresh };
   if (status === 'revoked') return { active: false, status, reason: 'license revoked', validUntil, fresh };
   return { active: false, status: 'unknown', reason: 'license not recognised by the server', validUntil, fresh };
@@ -234,8 +241,49 @@ const timeOrNull = (text) => { const t = text ? Date.parse(text) : NaN; return N
  *  A cache made for another license or another server is started fresh (the key list is kept).
  *  Never throws for network errors. Returns { replyText, lastSeen, issuerUrl, contacted, reason }. Then:
  *    evaluate(licenseText, keys, mode, licenseId, { replyText, lastSeen }) */
+// ---- Machine fingerprint (SPEC.md section 5b) ----
+
+const FINGERPRINT_PREFIX = 'licensing-fp-v1';
+
+// Lowercase hex SHA-256 of "licensing-fp-v1\n<license_id>\n<machine_id>\n<hostname>", with machine_id
+// trimmed and hostname trimmed and lowercased. The raw values never leave the machine.
+function fingerprintFrom(licenseId, machineId, hostname) {
+  const text = [FINGERPRINT_PREFIX, licenseId, String(machineId || '').trim(), String(hostname || '').trim().toLowerCase()].join('\n');
+  return crypto.createHash('sha256').update(text, 'utf8').digest('hex');
+}
+
+// The OS machine ID: /etc/machine-id on Linux, MachineGuid on Windows, IOPlatformUUID on macOS. '' if unreadable.
+function readMachineId() {
+  const { execFileSync } = require('child_process');
+  const fs = require('fs');
+  try {
+    if (process.platform === 'win32') {
+      const out = execFileSync('reg', ['query', 'HKLM\\SOFTWARE\\Microsoft\\Cryptography', '/v', 'MachineGuid'], { encoding: 'utf8', timeout: 5000 });
+      const line = out.split(/\r?\n/).find((l) => l.includes('MachineGuid'));
+      return line ? line.trim().split(/\s+/).pop() : '';
+    }
+    if (process.platform === 'darwin') {
+      const out = execFileSync('ioreg', ['-rd1', '-c', 'IOPlatformExpertDevice'], { encoding: 'utf8', timeout: 5000 });
+      const m = out.match(/"IOPlatformUUID"\s*=\s*"([^"]+)"/);
+      return m ? m[1] : '';
+    }
+    for (const p of ['/etc/machine-id', '/var/lib/dbus/machine-id']) {
+      try {
+        const v = fs.readFileSync(p, 'utf8').trim();
+        if (v) return v;
+      } catch (e) { /* try the next one */ }
+    }
+  } catch (e) { /* fall through */ }
+  return '';
+}
+
+function machineFingerprint(licenseId) {
+  return fingerprintFrom(licenseId, readMachineId(), require('os').hostname());
+}
+
+// fingerprint defaults to machineFingerprint(licenseId). It is never stored in the cache. Unbound licenses ignore it.
 async function refreshOnlineStatus(licenseText, keys, { cachePath, endpoint = null, now = Date.now(),
-  timeoutMs = 5000, minIntervalMs = 24 * 3600 * 1000 } = {}) {
+  timeoutMs = 5000, minIntervalMs = 24 * 3600 * 1000, fingerprint = null } = {}) {
   const payload = verifiedPayload(licenseText, keys);
   if (!payload) return { replyText: null, lastSeen: null, issuerUrl: '', contacted: false, reason: 'license is invalid, nothing sent' };
   const licenseId = payload.license_id;
@@ -261,7 +309,7 @@ async function refreshOnlineStatus(licenseText, keys, { cachePath, endpoint = nu
   } else if (checkedAt !== null && checkedAt <= now && now < checkedAt + minIntervalMs) {
     reason = 'checked recently, using cached reply';
   } else {
-    const body = { license_id: licenseId, install_hash: state.install_hash };
+    const body = { license_id: licenseId, install_hash: state.install_hash, fingerprint: fingerprint || machineFingerprint(licenseId) };
     if (state.install_token) body.install_token = state.install_token;
     try {
       const res = await fetch(server + '/v1/check', {
@@ -371,6 +419,7 @@ function findLicenseCache(appName, projectRoot = '.') {
 }
 
 module.exports = { verifyLicense, checkOnlineReply, evaluate, canonical, verifyKeyList, loadTrustedKeys,
+  fingerprintFrom, readMachineId, machineFingerprint,
   validIssuerUrl, sameIssuer, refreshOnlineStatus,
   licenseFileEnvVar, licenseCacheEnvVar, DEFAULT_LICENSE_FILE, readDotenv, findLicenseFile,
   defaultCacheFile, findLicenseCache };
