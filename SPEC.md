@@ -94,7 +94,7 @@ Users can turn it off. The skill asks for the server endpoint URL at setup.
 
 - Once per day, the app sends `{license_id, install_hash}` to `POST {server}/v1/check`. After activation, it also sends `install_token`.
 - `{server}` is the license's `issuer_url`. A license without one uses the app's configured server URL. With neither, the app runs offline only.
-- `install_hash` is a random ID generated once per install and stored locally. It is not personal data. No names, emails, or machine identifiers.
+- `install_hash` is a random ID generated once per install and stored locally. It is not personal data. No names, emails, or raw machine identifiers. The optional `fingerprint` (section 5b) is a hash, and the server stores only a hash of it.
 - The first check from an install that gets a free seat returns an `install_token` in the reply, once. The app stores it. Every later check must send it, or the server returns HTTP 403.
 - The server replies with a signed status:
 

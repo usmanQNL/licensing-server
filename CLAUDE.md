@@ -25,6 +25,6 @@ The add-licensing skill and everything it uses:
 - **One rule, every verifier.** A change to a format or a verification rule goes into all verifiers, `SPEC.md` and the shared fixtures together (`tests/make_cases.py` regenerates `verifiers/cases.json`).
 - **Never commit keys or deployment files.** Private keys, `.env`, `keys.json`, `keylist.json`, `root-public.pem`, `app/root-public.pem`, issued licenses and cache files are gitignored on purpose.
 - **Plans:** `opensource`, `subscription`, `gated`. `full` is a legacy alias of `subscription`: keep it verifying, never offer it.
-- **Not a feature:** machine binding (node-locked licenses) is not implemented. Don't document it as one.
+- **Machine binding** is server-side (SPEC.md section 5b): paid licences are bound by default, `--no-bind` turns it off, `license_admin.py allow-fingerprint` lets in a new machine. It is a deterrent, not DRM; never document it as tamper-proof.
 - **Tests:** `pytest -q` (in a venv with `requirements.txt`), `node --test tests/node/test.js`, and `cargo test` in `verifiers/rust/`.
 - **Commits:** sign off every commit (`git commit -s`); the DCO check fails pull requests without it. The repo is Apache-2.0 (see `CONTRIBUTING.md`).

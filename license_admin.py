@@ -37,7 +37,7 @@ def set_status(store, license_id, status, args):
 
 
 def allow_fingerprint(store, license_id, fingerprint, args):
-    """Add a checked-in machine fingerprint to a license's allowed list (SPEC.md section 5a)."""
+    """Add a checked-in machine fingerprint to a license's allowed list (SPEC.md section 5b)."""
     doc = store.get_license(license_id)
     if doc is None:
         sys.exit(f"error: no license {license_id}")
@@ -107,7 +107,9 @@ def main():
         doc = store.get_license(args.license_id)
         if doc is None:
             sys.exit(f"error: no license {args.license_id}")
-        print(json.dumps({"license_id": args.license_id, **doc}, indent=2, default=str))
+        installs = [{k: rec.get(k) for k in ("install_hash", "first_seen", "last_seen", "fingerprint_hash", "pending_since")}
+                    for rec in store.list_installs(args.license_id)]
+        print(json.dumps({"license_id": args.license_id, **doc, "installs": installs}, indent=2, default=str))
     elif args.command == "revoke":
         set_status(store, args.license_id, "revoked", args)
     elif args.command == "reinstate":

@@ -1,4 +1,4 @@
-"""Machine fingerprint binding (SPEC.md section 5a): first machine fills the seats, a new machine is
+"""Machine fingerprint binding (SPEC.md section 5b): first machine fills the seats, a new machine is
 pending for 30 days, then blocked until an admin allows it."""
 import importlib
 import pathlib
@@ -104,3 +104,17 @@ def test_allow_fingerprint_command_fills_or_replaces(env, tmp_path):
     args.replace = fp_hash(main, FP_A)
     license_admin.allow_fingerprint(store, "BOUND", fp_hash(main, FP_B), args)
     assert store.get_license("BOUND")["allowed_fingerprints"] == [fp_hash(main, FP_B)]
+
+
+def test_show_lists_installs_with_fingerprint_hash(env, tmp_path, monkeypatch, capsys):
+    main, store = env
+    store.save_install("BOUND", "install-1", "2026-12-21T12:00:00Z")
+    store.set_install_fields("BOUND", "install-1", {"fingerprint_hash": fp_hash(main, FP_B),
+                                                    "pending_since": "2026-12-21T12:00:00Z"})
+    monkeypatch.setattr(sys, "argv", ["license_admin.py", "--json-path", str(tmp_path / "data.json"), "show", "BOUND"])
+    license_admin.main()
+    import json
+    shown = json.loads(capsys.readouterr().out)
+    assert shown["installs"] == [{"install_hash": "install-1", "first_seen": "2026-12-21T12:00:00Z",
+                                  "last_seen": "2026-12-21T12:00:00Z", "fingerprint_hash": fp_hash(main, FP_B),
+                                  "pending_since": "2026-12-21T12:00:00Z"}]
