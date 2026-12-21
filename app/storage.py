@@ -157,8 +157,10 @@ class FirestoreStorage(Storage):
 
     def __init__(self, project: str | None = None):
         from google.cloud import firestore  # imported here so JSON-only setups don't need it
+        from google.cloud.firestore_v1.base_query import FieldFilter
 
         self.db = firestore.Client(project=project)
+        self._eq = lambda field, value: FieldFilter(field, "==", value)
 
     def get_license(self, license_id):
         snap = self.db.collection("licenses").document(license_id).get()
@@ -182,15 +184,15 @@ class FirestoreStorage(Storage):
 
     def count_installs(self, license_id):
         # Server-side count: reads one result, not every install document.
-        query = self.db.collection("installs").where("license_id", "==", license_id)
+        query = self.db.collection("installs").where(filter=self._eq("license_id", license_id))
         return int(query.count(alias="n").get()[0][0].value)
 
     def list_licenses(self, status=None, application=None):
         query = self.db.collection("licenses")
         if status is not None:
-            query = query.where("status", "==", status)
+            query = query.where(filter=self._eq("status", status))
         if application is not None:
-            query = query.where("application", "==", application)
+            query = query.where(filter=self._eq("application", application))
         out = []
         for snap in query.stream():
             out.append({"license_id": snap.id, **snap.to_dict()})
@@ -202,7 +204,7 @@ class FirestoreStorage(Storage):
 
     def delete_license(self, license_id):
         # Firestore batches hold at most 500 writes, so delete install records in chunks.
-        installs = self.db.collection("installs").where("license_id", "==", license_id).stream()
+        installs = self.db.collection("installs").where(filter=self._eq("license_id", license_id)).stream()
         batch, n = self.db.batch(), 0
         for snap in installs:
             batch.delete(snap.reference)
@@ -214,7 +216,7 @@ class FirestoreStorage(Storage):
         batch.commit()
 
     def list_installs(self, license_id):
-        query = self.db.collection("installs").where("license_id", "==", license_id)
+        query = self.db.collection("installs").where(filter=self._eq("license_id", license_id))
         return [snap.to_dict() for snap in query.stream()]
 
     def set_install_fields(self, license_id, install_hash, fields):
