@@ -61,13 +61,13 @@ Ask only what the chosen mode needs.
    - **Seats:** how many installs one license covers (`--max-installs`, default 1). The online check refuses an install beyond that with `limit_reached`.
    - **Tiers** (Gated): does the app sell named bundles of features? If yes, the tiers live in `tiers.json` in the licensing server repo: exactly four, `free`, `business`, `premium` and `enterprise`, each including every feature of the one below. Put the app's feature IDs (question 7) in its `catalog` and drag them into tiers with `admin/tier-editor.html`. Licenses are then issued with `--tier NAME`, and the tier's feature IDs are written into the license, so editing `tiers.json` later never changes an issued license. The file currently holds QuellDAP's tiers: for another app, ask before replacing them. Without tiers, list features with `--features`.
    - **Expiry:** a paid tier (`--tier business`, `premium` or `enterprise`) expires after one year unless `--expires-days`, `--expires-on` or `--perpetual` is given. Everything else is perpetual unless given an expiry. Confirm the term the user sells.
-   - **Machine binding:** paid licenses are bound to machines by default (SPEC.md section 5b). The app sends a hashed machine fingerprint on each online check; the first machines fill the seats, a new machine stays on for 30 days as `pending`, then gets `fingerprint_blocked` until the issuer runs `license_admin.py allow-fingerprint`. Offer `--no-bind` for customers who move between machines often or run in containers whose machine ID changes, and for apps built before verifiers sent a fingerprint. Binding needs the online check (question 6); with it off, binding does nothing. Tell the user once that binding is a deterrent: a patched app can send any fingerprint.
+   - **Machine binding:** paid licenses are bound to machines by default (SPEC.md section 5b). The app sends a hashed machine fingerprint on each online check; the first machines fill the seats, a new machine stays on for 30 days as `pending`, then gets `fingerprint_blocked` until the issuer runs `license_admin.py allow-fingerprint`. The allowed list holds at most `max_installs` fingerprints, so when it is full the issuer adds a machine with `--replace OLD_FINGERPRINT` to swap one out. Offer `--no-bind` for customers who move between machines often or run in containers whose machine ID changes, and for apps built before verifiers sent a fingerprint. Binding needs the online check (question 6); with it off, binding does nothing. Tell the user once that binding is a deterrent: a patched app can send any fingerprint.
 
 **Record:** write every question and its answer, word for word where it matters, into the "Answers" section of `licensing/licensing.md`. Fill the "Project license" table with the license, its SPDX ID, the copyright holder and year, the add-ons, and each file copied from `templates/licenses/`. For Gated, fill the "Gated features" table now. The guarded code can say "to be wrapped" until Step 6.
 
 ## Step 2: deploy the server (only if there is no server yet)
 
-Follow `README.md`. It covers the storage backend (Firestore or any NoSQL database), the signing key in Secret Manager, the Cloud Run deploy and the environment variables. Manage licenses with the `admin/` scripts (`.bat` on Windows, `.sh` elsewhere: list, show, issue, revoke, reinstate, purge, regenerate, sign key list), `license_admin.py` (also `allow-fingerprint` to let a new machine in), or the storage console. `report_overused.py` lists licenses with more recent installs than seats; it never revokes, so schedule it and read its output. Any backend works with `--firestore-project` or `--json-path`.
+Follow `README.md`. It covers the storage backend (Firestore or any NoSQL database), the signing key in Secret Manager, the Cloud Run deploy and the environment variables. Manage licenses with the `admin/` scripts (`.bat` on Windows, `.sh` elsewhere: list, show, issue, revoke, reinstate, purge, regenerate, sign key list), `license_admin.py` (also `allow-fingerprint` to let a new machine in), or the storage console. `report_overused.py` lists licenses with more recent installs than seats. It looks back 30 days by default (`--days N`), `--json` prints JSON, and its exit status is `0` when nothing is flagged, `1` when something is, `2` on error. It never revokes or sends mail, so schedule it and send its output where you need it. Any backend works with `--firestore-project` or `--json-path`.
 
 Make the root key and the signing key (Step 4) before deploying, because the server needs the signing key and the key list.
 
@@ -198,6 +198,7 @@ Trust a key list (recommended) or one key. Use `load_trusted_keys` (Python) or `
 4. For Subscription: an expired license gets a 14-day grace period with a warning. After that, paid features turn off.
 5. For Gated: checks the feature is in `features` before the feature runs. A gated license with `expires_at` expires like a subscription, with the same 14-day grace period.
 6. Never blocks sign-in. A failed check only turns paid features off.
+7. Clock guard: the app stores the newest time it has seen (`last_seen`) and passes it to `evaluate`. If the clock is more than 5 minutes behind it, paid features turn off until the clock is corrected (SPEC.md section 5, clock guard).
 
 ### Gated features: how to wrap them
 
@@ -399,7 +400,7 @@ python issue_license.py <key source> --customer "<CUSTOMER>" --application <app>
 admin/list-licenses.sh            # or admin\list-licenses.bat on Windows
 admin/revoke-license.sh <LICENSE_ID>
 python report_overused.py            # licences with more recent installs than seats (exit 1 if any); schedule it yourself
-python license_admin.py allow-fingerprint <LICENSE_ID> <FINGERPRINT_HASH>   # let a new machine in (hash from `show`)
+python license_admin.py allow-fingerprint <LICENSE_ID> <FINGERPRINT_HASH> [--replace OLD_FINGERPRINT]   # let a new machine in (hash from `show`); --replace when the allowed list is full
 # or: python license_admin.py <list / show / revoke / reinstate / allow-fingerprint> <...>
 ```
 
