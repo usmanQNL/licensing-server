@@ -121,7 +121,7 @@ Replies for a bound licence:
 
 Pass `--no-bind` to `issue_license.py` to issue an unbound licence. Open-source licences are never bound, and licences issued before binding existed have no `bind_machine`, so they behave as before. See SPEC.md section 5b.
 
-**The verifiers in `verifiers/` don't send a fingerprint yet.** An app built on them gets `fingerprint_required` for a bound licence, and paid features turn off at the next successful check. Until they do, issue paid licences with `--no-bind`.
+**In the app:** the Python and Node helpers (`refresh_online_status`, `refreshOnlineStatus`) compute and send the fingerprint on every check. Pass `fingerprint=` to use your own value, for example in containers whose machine ID changes on each start. Rust and Dart apps send their own request, so add `machine_fingerprint(license_id)` (Rust) or `await machineFingerprint(licenseId)` (Dart) to the body. SPEC.md section 5b gives the exact hash. Apps built before this change send no fingerprint, so give their customers an update before you issue them bound licences, or issue with `--no-bind`.
 
 ### Expiry policy
 
@@ -365,13 +365,13 @@ curl -s -X POST "https://YOUR_SERVICE_URL/v1/check" \
   -d '{"license_id":"LIC-...","install_hash":"a-random-id-per-install"}'
 ```
 
-For one decision that combines the license and the online check, call `evaluate` (Python) or `evaluate` (Node). It returns off when the local license is invalid, or when a fresh reply says `revoked`, `unknown`, or `limit_reached`. With no reply, or a reply past `valid_until`, the local license decides, so offline use keeps working.
+For one decision that combines the license and the online check, call `evaluate` (Python) or `evaluate` (Node). It returns off when the local license is invalid, or when a fresh reply says `revoked`, `unknown`, `limit_reached`, `fingerprint_required` or `fingerprint_blocked`. With no reply, or a reply past `valid_until`, the local license decides, so offline use keeps working.
 
 **Where the check goes:** to the license's `issuer_url`. A license without one uses the server URL from the app's settings. The server signs its own URL (`LICENSE_ISSUER_URL`) into every reply as `issuer_url`, and the verifier rejects a reply whose `issuer_url` differs from the license's. Older licenses and servers without the field skip that comparison.
 
 **Signed, not encrypted:** license files, replies and key lists are plain JSON that anyone can read. The Ed25519 signature means they can't be changed without detection. There is nothing to decrypt.
 
-**The helper:** `refresh_online_status(license_text, keys, cache_path, endpoint=SERVER_URL)` in Python, or `await refreshOnlineStatus(licenseText, keys, { cachePath, endpoint })` in Node, does the whole check. It sends the request at most once a day, stores `install_hash`, `install_token`, the reply and `last_seen` in the cache file, and falls back to the cached reply when the server is unreachable. It never throws for network errors. Pass its result to `evaluate`:
+**The helper:** `refresh_online_status(license_text, keys, cache_path, endpoint=SERVER_URL)` in Python, or `await refreshOnlineStatus(licenseText, keys, { cachePath, endpoint })` in Node, does the whole check. It sends the request at most once a day, with the machine fingerprint, stores `install_hash`, `install_token`, the reply and `last_seen` in the cache file (never the fingerprint), and falls back to the cached reply when the server is unreachable. It never throws for network errors. Pass its result to `evaluate`:
 
 ```python
 cache = find_license_cache("QuellDAP")

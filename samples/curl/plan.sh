@@ -6,7 +6,8 @@
 # curl alone can't check an Ed25519 signature, so the local check uses openssl (3.0+) and jq.
 # curl is used for the optional live status from your server (POST /v1/check). Set these to
 # turn it on. Use the app's own install_hash and install_token: a new install_hash takes a seat.
-#   LICENSE_SERVER=https://your-service-url  INSTALL_HASH=...  INSTALL_TOKEN=...
+#   LICENSE_SERVER=https://your-service-url  INSTALL_HASH=...  INSTALL_TOKEN=...  FINGERPRINT=...
+# FINGERPRINT is the app's machine fingerprint (SPEC.md section 5b), needed for a machine-bound license.
 #
 # Needs: bash, jq, openssl 3, curl. On Windows, run it in Git Bash and install jq.
 set -euo pipefail
@@ -32,8 +33,9 @@ fi
 # 2. Optional live status from the server. It returns status only (no features or dates).
 server_status=null
 if [[ -n "${LICENSE_SERVER:-}" && -n "${INSTALL_HASH:-}" && "$sig_ok" == true ]]; then
-  body=$(jq -cn --arg id "$(jq -r '.payload.license_id' "$license")" --arg h "$INSTALL_HASH" --arg t "${INSTALL_TOKEN:-}" \
-    '{license_id: $id, install_hash: $h} + (if $t == "" then {} else {install_token: $t} end)')
+  body=$(jq -cn --arg id "$(jq -r '.payload.license_id' "$license")" --arg h "$INSTALL_HASH" --arg t "${INSTALL_TOKEN:-}" --arg f "${FINGERPRINT:-}" \
+    '{license_id: $id, install_hash: $h} + (if $t == "" then {} else {install_token: $t} end)
+     + (if $f == "" then {} else {fingerprint: $f} end)')
   # The reply is signed. This script shows its status but does not verify that signature;
   # an app must verify it with its verifier (check_online_reply) before trusting it.
   # Network failure gives "unreachable" (the local license decides, like offline use).

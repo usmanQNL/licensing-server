@@ -1,35 +1,35 @@
 {
   "now": "2026-11-10T12:00:00Z",
-  "public_key_pem": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEACe3D/LCS7d15kbp6LByg41cvQCTS/aFALmENgh8Bggk=\n-----END PUBLIC KEY-----\n",
+  "public_key_pem": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAydHIFrF4r4Ph+Q9dgtBxzoTqS0X7thiyOYyPu38+kiA=\n-----END PUBLIC KEY-----\n",
   "cases": [
     {
       "name": "full_valid",
       "mode": "full",
-      "license": "{\"payload\": {\"v\": 1, \"license_id\": \"LIC-1\", \"customer\": \"Example\", \"issued_at\": \"2026-10-11T12:00:00Z\", \"plan\": \"full\", \"expires_at\": \"2026-12-10T12:00:00Z\"}, \"signature\": \"T0mZlu1pQCqcjpHgQQOEfcHrax2iQDX07zevjoeQ4m9YJbDPC0YqC0DBqwAKLTrEgvcWgqoH079t38gPu-WhDA\"}",
+      "license": "{\"payload\": {\"v\": 1, \"license_id\": \"LIC-1\", \"customer\": \"Example\", \"issued_at\": \"2026-10-11T12:00:00Z\", \"plan\": \"full\", \"expires_at\": \"2026-12-10T12:00:00Z\"}, \"signature\": \"jb8QS0krfUvS_Zl1Rz8h393MANiQUgWe1Gd9IqkrVrFpyKXa-dD-Wki4kOhoAUr0SzqDgnacnSvtwb2cCvWQCA\"}",
       "expect": true
     },
     {
       "name": "full_grace",
       "mode": "full",
-      "license": "{\"payload\": {\"v\": 1, \"license_id\": \"LIC-1\", \"customer\": \"Example\", \"issued_at\": \"2026-10-11T12:00:00Z\", \"plan\": \"full\", \"expires_at\": \"2026-11-05T12:00:00Z\"}, \"signature\": \"wlYt2s5zf6lR3LIW-mGbkS6elNdfBMxW98499tG6suIDRxw8MyJEv7bWWfheUCcMVhs7VPCkxkvZ_If9duk0Dw\"}",
+      "license": "{\"payload\": {\"v\": 1, \"license_id\": \"LIC-1\", \"customer\": \"Example\", \"issued_at\": \"2026-10-11T12:00:00Z\", \"plan\": \"full\", \"expires_at\": \"2026-11-05T12:00:00Z\"}, \"signature\": \"ylitcEo-tnh36NU9oZNewualmqzQjcA_kXKgZPU42r2sOQbyMX6UGmI2zRouOADGwJ-BVYMgFHBucx5tzP8QBA\"}",
       "expect": true
     },
     {
       "name": "full_expired",
       "mode": "full",
-      "license": "{\"payload\": {\"v\": 1, \"license_id\": \"LIC-1\", \"customer\": \"Example\", \"issued_at\": \"2026-10-11T12:00:00Z\", \"plan\": \"full\", \"expires_at\": \"2026-10-21T12:00:00Z\"}, \"signature\": \"tmptfD1XhVcGRi-PZL6g0MM_3UooWfEpmjlmFDGFx0li5aCDDHJ7TvQPUjG2tLLJ3DbGhtZV2EV_3K7gK0ORAw\"}",
+      "license": "{\"payload\": {\"v\": 1, \"license_id\": \"LIC-1\", \"customer\": \"Example\", \"issued_at\": \"2026-10-11T12:00:00Z\", \"plan\": \"full\", \"expires_at\": \"2026-10-21T12:00:00Z\"}, \"signature\": \"0oC2YpXPOWT4d84ZWVBtBcGThyo__nY4P0hpKNRuol_66T8cdxb2BM77WwQYJqYp9sw2YdFQ7fLFu30k1VT1Dg\"}",
       "expect": false
     },
     {
       "name": "plan_mismatch",
       "mode": "full",
-      "license": "{\"payload\": {\"v\": 1, \"license_id\": \"LIC-1\", \"customer\": \"Example\", \"issued_at\": \"2026-10-11T12:00:00Z\", \"plan\": \"gated\", \"expires_at\": \"2026-12-10T12:00:00Z\"}, \"signature\": \"yeMAc8cwVLNsb5po_pLatSbjupVkoHRm3kAuD727xZBPfaGGKw0MyEEISK7wcRpIN4yCBVvfznOuODFvFPTeCA\"}",
+      "license": "{\"payload\": {\"v\": 1, \"license_id\": \"LIC-1\", \"customer\": \"Example\", \"issued_at\": \"2026-10-11T12:00:00Z\", \"plan\": \"gated\", \"expires_at\": \"2026-12-10T12:00:00Z\"}, \"signature\": \"t3Ao0qg_SX5qXQMJXILq-1OAC2AeIDhZHrcadUa5SmbX3nadZFn7NkjnuJ0aXxd2k3KvkO52nZXML7OKB1BEAg\"}",
       "expect": false
     },
     {
       "name": "tampered",
       "mode": "full",
-      "license": "{\"payload\": {\"v\": 1, \"license_id\": \"LIC-1\", \"customer\": \"Example\", \"issued_at\": \"2026-10-11T12:00:00Z\", \"plan\": \"opensource\", \"expires_at\": \"2026-12-10T12:00:00Z\"}, \"signature\": \"T0mZlu1pQCqcjpHgQQOEfcHrax2iQDX07zevjoeQ4m9YJbDPC0YqC0DBqwAKLTrEgvcWgqoH079t38gPu-WhDA\"}",
+      "license": "{\"payload\": {\"v\": 1, \"license_id\": \"LIC-1\", \"customer\": \"Example\", \"issued_at\": \"2026-10-11T12:00:00Z\", \"plan\": \"opensource\", \"expires_at\": \"2026-12-10T12:00:00Z\"}, \"signature\": \"jb8QS0krfUvS_Zl1Rz8h393MANiQUgWe1Gd9IqkrVrFpyKXa-dD-Wki4kOhoAUr0SzqDgnacnSvtwb2cCvWQCA\"}",
       "expect": false
     },
     {
@@ -38,7 +38,7 @@
       "features_needed": [
         "sso"
       ],
-      "license": "{\"payload\": {\"v\": 1, \"license_id\": \"LIC-1\", \"customer\": \"Example\", \"issued_at\": \"2026-10-11T12:00:00Z\", \"plan\": \"gated\", \"features\": [\"sso\"]}, \"signature\": \"zC-p5IYEB4CXwGYNKW-FbXRVFI_ejl_Bxsu8nyQsDDOK8lJOeA6UnkY6HwkwOrapw7c3jVrWRBrykm4UE-PnAg\"}",
+      "license": "{\"payload\": {\"v\": 1, \"license_id\": \"LIC-1\", \"customer\": \"Example\", \"issued_at\": \"2026-10-11T12:00:00Z\", \"plan\": \"gated\", \"features\": [\"sso\"]}, \"signature\": \"3Hhi1yXaz0_-ftOagzD9AzDoxlpNRQV_K3L80SYEvdMrpXlRhiQk2BYseJP4FHh5kKJ1eAFtm0sqxnwRa2i0Bg\"}",
       "expect": true
     },
     {
@@ -47,7 +47,7 @@
       "features_needed": [
         "sso"
       ],
-      "license": "{\"payload\": {\"v\": 1, \"license_id\": \"LIC-1\", \"customer\": \"Example\", \"issued_at\": \"2026-10-11T12:00:00Z\", \"plan\": \"gated\", \"features\": [\"hourly_sync\"]}, \"signature\": \"ejCKMT-dMOd0UsRt0lc6YHLahdwyCBN2iHhbf5rz8l3HpTJVZD_ePJLnwzxxX0Co_X2GP1QIebqrAzFbR21TDw\"}",
+      "license": "{\"payload\": {\"v\": 1, \"license_id\": \"LIC-1\", \"customer\": \"Example\", \"issued_at\": \"2026-10-11T12:00:00Z\", \"plan\": \"gated\", \"features\": [\"hourly_sync\"]}, \"signature\": \"cY6OCJvghy4sHDmiQXeUV9NuFpgIkbVB1_vVlSZSnB3bidGPgFS5tSLS7r1oZnkjz2Wpm42YHHWj13jJW9I0Bg\"}",
       "expect": false
     },
     {
@@ -56,7 +56,7 @@
       "features_needed": [
         "sso"
       ],
-      "license": "{\"payload\": {\"v\": 1, \"license_id\": \"LIC-1\", \"customer\": \"Example\", \"issued_at\": \"2026-10-11T12:00:00Z\", \"plan\": \"gated\", \"features\": [\"sso\"], \"expires_at\": \"2026-12-10T12:00:00Z\"}, \"signature\": \"CwOz5Oy0Sw1jC6GFx99mMrCU889BxVZIFBye1PaMbKyXjVwMJduXq5Jfa8nOvnR3zI_sUdYsu1O9H1MNhE60CA\"}",
+      "license": "{\"payload\": {\"v\": 1, \"license_id\": \"LIC-1\", \"customer\": \"Example\", \"issued_at\": \"2026-10-11T12:00:00Z\", \"plan\": \"gated\", \"features\": [\"sso\"], \"expires_at\": \"2026-12-10T12:00:00Z\"}, \"signature\": \"kivU7RST9i8XpgOJyfs9lJcrcNXX-HiAV_SEHj89KHUD3yaNF4m8V6NVqvAc7qTMbsYa89BHVbI8Wr_K2jz7Ag\"}",
       "expect": true
     },
     {
@@ -65,7 +65,7 @@
       "features_needed": [
         "sso"
       ],
-      "license": "{\"payload\": {\"v\": 1, \"license_id\": \"LIC-1\", \"customer\": \"Example\", \"issued_at\": \"2026-10-11T12:00:00Z\", \"plan\": \"gated\", \"features\": [\"sso\"], \"expires_at\": \"2026-11-05T12:00:00Z\"}, \"signature\": \"P_jd3lDuTBDVvu52-2pBgMXCC0Dofgb8QhhwUGh618LYkSyD-xtgEXQ4Nmox4NA0frt2MsNik4HW9qZk3oqvBg\"}",
+      "license": "{\"payload\": {\"v\": 1, \"license_id\": \"LIC-1\", \"customer\": \"Example\", \"issued_at\": \"2026-10-11T12:00:00Z\", \"plan\": \"gated\", \"features\": [\"sso\"], \"expires_at\": \"2026-11-05T12:00:00Z\"}, \"signature\": \"2aiqqGD04AYsdexr7SolHgL-x_2sN5vk5u1OnP0ZWNGu4V3qCaYRoUqtA47LwOMB9lcGIqUMjeeSzM1vurOiBw\"}",
       "expect": true
     },
     {
@@ -74,25 +74,25 @@
       "features_needed": [
         "sso"
       ],
-      "license": "{\"payload\": {\"v\": 1, \"license_id\": \"LIC-1\", \"customer\": \"Example\", \"issued_at\": \"2026-10-11T12:00:00Z\", \"plan\": \"gated\", \"features\": [\"sso\"], \"expires_at\": \"2026-10-21T12:00:00Z\"}, \"signature\": \"GNwv5xdPqehUsC2qAhj99jCoS6eyjdnuYpwZa2ol2DBCzqZkM9PbzU2iVHRwSaHLBEaCisfechoONuwOLJwtDA\"}",
+      "license": "{\"payload\": {\"v\": 1, \"license_id\": \"LIC-1\", \"customer\": \"Example\", \"issued_at\": \"2026-10-11T12:00:00Z\", \"plan\": \"gated\", \"features\": [\"sso\"], \"expires_at\": \"2026-10-21T12:00:00Z\"}, \"signature\": \"aJlHHylZCJHPNYVeugskBFnNy8zWHq9Kb-M8fdyDiyXpy5S9mCn0XoDx4j2tdP60r1cMNogypWI3dIGdS_wzDQ\"}",
       "expect": false
     },
     {
       "name": "unsupported_version",
       "mode": "opensource",
-      "license": "{\"payload\": {\"v\": 2, \"license_id\": \"LIC-1\", \"customer\": \"Example\", \"issued_at\": \"2026-10-11T12:00:00Z\", \"plan\": \"opensource\"}, \"signature\": \"2oW5ZezhxZqPLeg6589AHmXH6J14cNd-a98ieh99SD8NL8kPSwtubZQ1s_aLfxR25mV9Hm0qpwExP6M6wligDQ\"}",
+      "license": "{\"payload\": {\"v\": 2, \"license_id\": \"LIC-1\", \"customer\": \"Example\", \"issued_at\": \"2026-10-11T12:00:00Z\", \"plan\": \"opensource\"}, \"signature\": \"CdfZyeAlnIm0wclSGq6fnmWkz2yawCUM_YI0gTKb9hiLwVFBCcgl8ToTEJtVm7FsmK0OIKIyXvehbcbpAKmJBg\"}",
       "expect": false
     },
     {
       "name": "subscription_with_issuer_url",
       "mode": "subscription",
-      "license": "{\"payload\": {\"v\": 1, \"license_id\": \"LIC-1\", \"customer\": \"Example\", \"issued_at\": \"2026-10-11T12:00:00Z\", \"plan\": \"subscription\", \"expires_at\": \"2026-12-10T12:00:00Z\", \"issuer_url\": \"https://licensing.example.com\"}, \"signature\": \"a0uyoWJqSTsVU4YTDx_LjpSWihMKnPedaUGIuH65wfomfTUTQamGy__zCKeMIug3oUFTtQoH0P3jmi8u_HL4Dw\"}",
+      "license": "{\"payload\": {\"v\": 1, \"license_id\": \"LIC-1\", \"customer\": \"Example\", \"issued_at\": \"2026-10-11T12:00:00Z\", \"plan\": \"subscription\", \"expires_at\": \"2026-12-10T12:00:00Z\", \"issuer_url\": \"https://licensing.example.com\"}, \"signature\": \"aDOnYrZa4Yg0OdtDUJWEJaFP6QUfRsr98xX5bj9vbynXeIGped7q-xTIeWcZeD8GYTzrUtkp3FKlqJ_7dr80CQ\"}",
       "expect": true
     },
     {
       "name": "issuer_url_tampered",
       "mode": "subscription",
-      "license": "{\"payload\": {\"v\": 1, \"license_id\": \"LIC-1\", \"customer\": \"Example\", \"issued_at\": \"2026-10-11T12:00:00Z\", \"plan\": \"subscription\", \"expires_at\": \"2026-12-10T12:00:00Z\", \"issuer_url\": \"https://evil.example.net\"}, \"signature\": \"a0uyoWJqSTsVU4YTDx_LjpSWihMKnPedaUGIuH65wfomfTUTQamGy__zCKeMIug3oUFTtQoH0P3jmi8u_HL4Dw\"}",
+      "license": "{\"payload\": {\"v\": 1, \"license_id\": \"LIC-1\", \"customer\": \"Example\", \"issued_at\": \"2026-10-11T12:00:00Z\", \"plan\": \"subscription\", \"expires_at\": \"2026-12-10T12:00:00Z\", \"issuer_url\": \"https://evil.example.net\"}, \"signature\": \"aDOnYrZa4Yg0OdtDUJWEJaFP6QUfRsr98xX5bj9vbynXeIGped7q-xTIeWcZeD8GYTzrUtkp3FKlqJ_7dr80CQ\"}",
       "expect": false
     },
     {
@@ -107,42 +107,94 @@
       "name": "same_issuer",
       "license_id": "LIC-1",
       "license_issuer_url": "https://licensing.example.com",
-      "reply": "{\"payload\": {\"v\": 1, \"license_id\": \"LIC-1\", \"status\": \"active\", \"max_installs\": 1, \"checked_at\": \"2026-11-10T11:00:00Z\", \"valid_until\": \"2026-11-17T11:00:00Z\", \"issuer_url\": \"https://licensing.example.com\"}, \"signature\": \"btfbTTk42dRXgPIdfuaeVUjYJrBurGaAytswhw543SdDekOh_K7Jo0ypzv6rnRbRGfXmGeVohx-GAC_-aXCwDg\"}",
+      "reply": "{\"payload\": {\"v\": 1, \"license_id\": \"LIC-1\", \"status\": \"active\", \"max_installs\": 1, \"checked_at\": \"2026-11-10T11:00:00Z\", \"valid_until\": \"2026-11-17T11:00:00Z\", \"issuer_url\": \"https://licensing.example.com\"}, \"signature\": \"xQGCJHj70iW5KXYZddTrTGbaKcDC6UXWQZagLsakR2h6UYVHOxLuMZEojngd0yyAXe4oAQ3PxojrzYRGdAAuAw\"}",
       "expect_active": true
     },
     {
       "name": "same_issuer_trailing_slash",
       "license_id": "LIC-1",
       "license_issuer_url": "https://licensing.example.com",
-      "reply": "{\"payload\": {\"v\": 1, \"license_id\": \"LIC-1\", \"status\": \"active\", \"max_installs\": 1, \"checked_at\": \"2026-11-10T11:00:00Z\", \"valid_until\": \"2026-11-17T11:00:00Z\", \"issuer_url\": \"https://licensing.example.com/\"}, \"signature\": \"AB1isGcDIwS9wPPyULokvte0icDx8QksFggrel41_GGAmpMqJKK__ZD9XcP9bkZ9ANG7Yk9XlZgxntf64PHDAg\"}",
+      "reply": "{\"payload\": {\"v\": 1, \"license_id\": \"LIC-1\", \"status\": \"active\", \"max_installs\": 1, \"checked_at\": \"2026-11-10T11:00:00Z\", \"valid_until\": \"2026-11-17T11:00:00Z\", \"issuer_url\": \"https://licensing.example.com/\"}, \"signature\": \"a3Y9jx895HYyfhJFpK-EqqLXlA94GciV39pTpPAQWtsc5yUTXdlsHCEzRnqUzt_6AJCELjcUUvAU0-mjujsfAw\"}",
       "expect_active": true
     },
     {
       "name": "different_issuer",
       "license_id": "LIC-1",
       "license_issuer_url": "https://licensing.example.com",
-      "reply": "{\"payload\": {\"v\": 1, \"license_id\": \"LIC-1\", \"status\": \"active\", \"max_installs\": 1, \"checked_at\": \"2026-11-10T11:00:00Z\", \"valid_until\": \"2026-11-17T11:00:00Z\", \"issuer_url\": \"https://evil.example.net\"}, \"signature\": \"MnE_83fADpU1DOgCz76dhBI_CRXbucGGVaHUqWdDTygEXBGrzoTPKQ7TGni1t00mZcR5KRoxF1JwTxfe1pyICA\"}",
+      "reply": "{\"payload\": {\"v\": 1, \"license_id\": \"LIC-1\", \"status\": \"active\", \"max_installs\": 1, \"checked_at\": \"2026-11-10T11:00:00Z\", \"valid_until\": \"2026-11-17T11:00:00Z\", \"issuer_url\": \"https://evil.example.net\"}, \"signature\": \"z5AQgXQFyXL7UELv3Zc-xFuLmod_n3gLjAgub5Ps0KeYhvPlsC6IAR_UQmAlvN-tZRDuEKcSM7bbVaD0U0MNAA\"}",
       "expect_active": false
     },
     {
       "name": "old_license_new_reply",
       "license_id": "LIC-1",
       "license_issuer_url": null,
-      "reply": "{\"payload\": {\"v\": 1, \"license_id\": \"LIC-1\", \"status\": \"active\", \"max_installs\": 1, \"checked_at\": \"2026-11-10T11:00:00Z\", \"valid_until\": \"2026-11-17T11:00:00Z\", \"issuer_url\": \"https://licensing.example.com\"}, \"signature\": \"btfbTTk42dRXgPIdfuaeVUjYJrBurGaAytswhw543SdDekOh_K7Jo0ypzv6rnRbRGfXmGeVohx-GAC_-aXCwDg\"}",
+      "reply": "{\"payload\": {\"v\": 1, \"license_id\": \"LIC-1\", \"status\": \"active\", \"max_installs\": 1, \"checked_at\": \"2026-11-10T11:00:00Z\", \"valid_until\": \"2026-11-17T11:00:00Z\", \"issuer_url\": \"https://licensing.example.com\"}, \"signature\": \"xQGCJHj70iW5KXYZddTrTGbaKcDC6UXWQZagLsakR2h6UYVHOxLuMZEojngd0yyAXe4oAQ3PxojrzYRGdAAuAw\"}",
       "expect_active": true
     },
     {
       "name": "new_license_old_reply",
       "license_id": "LIC-1",
       "license_issuer_url": "https://licensing.example.com",
-      "reply": "{\"payload\": {\"v\": 1, \"license_id\": \"LIC-1\", \"status\": \"active\", \"max_installs\": 1, \"checked_at\": \"2026-11-10T11:00:00Z\", \"valid_until\": \"2026-11-17T11:00:00Z\"}, \"signature\": \"TGw81b70mN0DTX4xhNOc_C03MOtMQ9UG2D96Xl2kfP6Tw6UGfumb_paqnJnYwVA73-KTm9KV93DpGvM0G6zZDQ\"}",
+      "reply": "{\"payload\": {\"v\": 1, \"license_id\": \"LIC-1\", \"status\": \"active\", \"max_installs\": 1, \"checked_at\": \"2026-11-10T11:00:00Z\", \"valid_until\": \"2026-11-17T11:00:00Z\"}, \"signature\": \"Tb5P1hgTB_Om_f3gsc9Q1ugIsgwu0HtkQSR3JpdL6MpBQA1sLzksaKOnHDiOKSnAhh3n58SeahltRhEgZOvZDg\"}",
       "expect_active": true
     },
     {
       "name": "same_issuer_revoked",
       "license_id": "LIC-1",
       "license_issuer_url": "https://licensing.example.com",
-      "reply": "{\"payload\": {\"v\": 1, \"license_id\": \"LIC-1\", \"status\": \"revoked\", \"max_installs\": 1, \"checked_at\": \"2026-11-10T11:00:00Z\", \"valid_until\": \"2026-11-17T11:00:00Z\", \"issuer_url\": \"https://licensing.example.com\"}, \"signature\": \"N0ha_qpBqBdx1NXFjlruki2ImVXb_hMd3vmVEYbZeS5z3qmqaq2dJ4EE9NvMovZqx9Xr-tztF33eHwIXBOe9CA\"}",
+      "reply": "{\"payload\": {\"v\": 1, \"license_id\": \"LIC-1\", \"status\": \"revoked\", \"max_installs\": 1, \"checked_at\": \"2026-11-10T11:00:00Z\", \"valid_until\": \"2026-11-17T11:00:00Z\", \"issuer_url\": \"https://licensing.example.com\"}, \"signature\": \"qNAF6tI4cJ2mGnikiBoe3rBBIy7S4k4a5Hf57No_4AbtZ_sRY5KbKgrdMKLfcAwcuTvUOaKdS9TEs2uxiR6bBQ\"}",
+      "expect_active": false
+    }
+  ],
+  "fingerprint_cases": [
+    {
+      "license_id": "LIC-1",
+      "machine_id": "4c4c4544-0051-3510-8052-b4c04f4e4b32",
+      "hostname": "WORKSTATION-07",
+      "fingerprint": "c4d31911a8e49109f911cce98d3297e773c1f020e62c8aad06ce0538268b20d0"
+    },
+    {
+      "license_id": "LIC-1",
+      "machine_id": "  4c4c4544-0051-3510-8052-b4c04f4e4b32\n",
+      "hostname": " workstation-07 ",
+      "fingerprint": "c4d31911a8e49109f911cce98d3297e773c1f020e62c8aad06ce0538268b20d0"
+    },
+    {
+      "license_id": "LIC-2",
+      "machine_id": "4c4c4544-0051-3510-8052-b4c04f4e4b32",
+      "hostname": "WORKSTATION-07",
+      "fingerprint": "f62960e7cb0145decab3ef11b885219f27947130f4f54febd32fc0837f226146"
+    },
+    {
+      "license_id": "LIC-1",
+      "machine_id": "",
+      "hostname": "laptop",
+      "fingerprint": "1e0ce2f131760ab5db34e77ff7dc5857a15deb9ade77cc9849d3e55b3f64409f"
+    }
+  ],
+  "fingerprint_replies": [
+    {
+      "name": "fingerprint_ok",
+      "license_id": "LIC-1",
+      "reply": "{\"payload\": {\"v\": 1, \"license_id\": \"LIC-1\", \"status\": \"active\", \"max_installs\": 1, \"checked_at\": \"2026-11-10T11:00:00Z\", \"valid_until\": \"2026-11-17T11:00:00Z\", \"fingerprint\": \"ok\"}, \"signature\": \"QRcYf3SJVGTNzzxFyyiuVmVnxYf8ecK_g2ow5gpGxj_2d5F1aif561KIHPdYTLN-RZVRU90yZBJjfXMcsAdtDg\"}",
+      "expect_active": true
+    },
+    {
+      "name": "fingerprint_pending",
+      "license_id": "LIC-1",
+      "reply": "{\"payload\": {\"v\": 1, \"license_id\": \"LIC-1\", \"status\": \"active\", \"max_installs\": 1, \"checked_at\": \"2026-11-10T11:00:00Z\", \"valid_until\": \"2026-11-17T11:00:00Z\", \"fingerprint\": \"pending\", \"grace_until\": \"2026-12-10T11:00:00Z\"}, \"signature\": \"ycqrxK3B3ZvZhupS63DGv4HSYMrLD8ElN25Bs4lFb8bYCHKeC8BPP4Ywc-hjs-hrbF0HcjRqmeRyGfZrjyk5AQ\"}",
+      "expect_active": true
+    },
+    {
+      "name": "fingerprint_required",
+      "license_id": "LIC-1",
+      "reply": "{\"payload\": {\"v\": 1, \"license_id\": \"LIC-1\", \"status\": \"fingerprint_required\", \"max_installs\": 1, \"checked_at\": \"2026-11-10T11:00:00Z\", \"valid_until\": \"2026-11-17T11:00:00Z\"}, \"signature\": \"CKbrzSEF9DbVVRbeRct0PicloDqYJGB87OPUnWtTOQWnDZYFBb42Lv5dJaXzzjof7W5CVKF3FrhTBrhgCZmcBg\"}",
+      "expect_active": false
+    },
+    {
+      "name": "fingerprint_blocked",
+      "license_id": "LIC-1",
+      "reply": "{\"payload\": {\"v\": 1, \"license_id\": \"LIC-1\", \"status\": \"fingerprint_blocked\", \"max_installs\": 1, \"checked_at\": \"2026-11-10T11:00:00Z\", \"valid_until\": \"2026-11-17T11:00:00Z\"}, \"signature\": \"3AJ2ymwfMfC7JrIVRh92tm3YfOjJoyVUM3Bvs4C3d_IDgCwDz9alsyeAJMkZWh63ru1TSJcg54FLobquF15bAg\"}",
       "expect_active": false
     }
   ]

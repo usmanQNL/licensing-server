@@ -106,7 +106,7 @@ def verify_license(text: str, keys, mode: str, features_needed=(), now=None) -> 
 @dataclass
 class OnlineResult:
     active: bool  # true means paid features may stay on
-    status: str  # "active" | "revoked" | "unknown" | "limit_reached" | "invalid"
+    status: str  # "active" | "revoked" | "unknown" | "limit_reached" | "fingerprint_required" | "fingerprint_blocked" | "invalid"
     reason: str
     valid_until: str = ""
     fresh: bool = False  # true if the reply is verified and still within valid_until
@@ -180,7 +180,14 @@ def check_online_reply(text: str, keys, license_id: str, now=None, last_seen=Non
         return OnlineResult(False, "invalid", "invalid valid_until", valid_until)
 
     if status == "active":
+        if payload.get("fingerprint") == "pending":
+            return OnlineResult(True, status, f"active; this machine is waiting to be allowed until {payload.get('grace_until', '')}",
+                                valid_until, fresh=True)
         return OnlineResult(True, status, "active", valid_until, fresh=True)
+    if status == "fingerprint_required":
+        return OnlineResult(False, status, "this license is bound to machines and the check sent no fingerprint", valid_until, fresh=True)
+    if status == "fingerprint_blocked":
+        return OnlineResult(False, status, "this machine is not allowed on the license; ask the issuer to allow it", valid_until, fresh=True)
     if status == "limit_reached":
         return OnlineResult(False, status, "seat limit reached for this license", valid_until, fresh=True)
     if status == "revoked":
@@ -341,18 +348,70 @@ class OnlineStatus:
     reason: str = ""
 
 
+FINGERPRINT_PREFIX = "licensing-fp-v1"
+
+
+def fingerprint_from(license_id: str, machine_id: str, hostname: str) -> str:
+    """The machine fingerprint sent on the online check (SPEC.md section 5b): lowercase hex SHA-256 of
+    "licensing-fp-v1\n<license_id>\n<machine_id>\n<hostname>", with machine_id trimmed and hostname
+    trimmed and lowercased. The raw values never leave the machine."""
+    import hashlib
+    text = "\n".join([FINGERPRINT_PREFIX, license_id, machine_id.strip(), hostname.strip().lower()])
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def read_machine_id() -> str:
+    """The OS machine ID: /etc/machine-id on Linux, MachineGuid on Windows, IOPlatformUUID on macOS.
+    Returns "" when it can't be read (the fingerprint then rests on the hostname alone)."""
+    import subprocess
+    import sys
+    try:
+        if sys.platform.startswith("win"):
+            out = subprocess.run(["reg", "query", r"HKLM\SOFTWARE\Microsoft\Cryptography", "/v", "MachineGuid"],
+                                 capture_output=True, text=True, timeout=5).stdout
+            for line in out.splitlines():
+                if "MachineGuid" in line:
+                    return line.split()[-1]
+        elif sys.platform == "darwin":
+            out = subprocess.run(["ioreg", "-rd1", "-c", "IOPlatformExpertDevice"],
+                                 capture_output=True, text=True, timeout=5).stdout
+            for line in out.splitlines():
+                if "IOPlatformUUID" in line:
+                    return line.split("=")[-1].strip().strip('"')
+        else:
+            for path in ("/etc/machine-id", "/var/lib/dbus/machine-id"):
+                try:
+                    with open(path, encoding="utf-8") as f:
+                        value = f.read().strip()
+                    if value:
+                        return value
+                except OSError:
+                    continue
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return ""
+
+
+def machine_fingerprint(license_id: str) -> str:
+    """fingerprint_from() for this machine."""
+    import socket
+    return fingerprint_from(license_id, read_machine_id(), socket.gethostname())
+
+
 def refresh_online_status(license_text: str, keys, cache_path, endpoint=None, now=None, timeout=5,
-                          min_interval=timedelta(hours=24)) -> OnlineStatus:
+                          min_interval=timedelta(hours=24), fingerprint=None) -> OnlineStatus:
     """Run the daily online check (SPEC.md section 5) and keep the license cache up to date.
 
     - The server is the license's signed issuer_url. Licenses without one use `endpoint`
       (the app's configured server URL). With neither, nothing is sent.
-    - Sends {license_id, install_hash, install_token} to POST {server}/v1/check, at most once per
+    - Sends {license_id, install_hash, install_token, fingerprint} to POST {server}/v1/check, at most once per
       min_interval. install_hash is created once and kept in the cache, and so is the install_token
       the server returns on activation.
     - Keeps the last valid signed reply and last_seen in the cache. When the server can't be reached,
       the cached reply is returned, and it stays trusted only until its valid_until.
     - A cache made for another license or another server is started fresh (the key list is kept).
+    - fingerprint defaults to machine_fingerprint(license_id). It is never stored in the cache, so a
+      copied cache doesn't carry it to another machine. Unbound licenses ignore it.
     Never raises for network errors. Then call:
         evaluate(license_text, keys, mode, license_id, reply_text=s.reply_text, last_seen=s.last_seen)
     """
@@ -386,7 +445,8 @@ def refresh_online_status(license_text: str, keys, cache_path, endpoint=None, no
     elif checked_at and checked_at <= now < checked_at + min_interval:
         reason = "checked recently, using cached reply"
     else:
-        body = {"license_id": license_id, "install_hash": state["install_hash"]}
+        body = {"license_id": license_id, "install_hash": state["install_hash"],
+                "fingerprint": fingerprint or machine_fingerprint(license_id)}
         if state.get("install_token"):
             body["install_token"] = state["install_token"]
         req = urllib.request.Request(server + "/v1/check", data=json.dumps(body).encode("utf-8"),

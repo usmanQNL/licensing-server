@@ -147,3 +147,15 @@ test('refreshOnlineStatus: issuer_url, install token, cache and offline fallback
   assert.ok(!off.contacted && /unreachable/.test(off.reason));
   assert.ok(evaluate(lic, pub, 'subscription', 'LIC-N', { replyText: off.replyText, lastSeen: off.lastSeen }).valid);
 });
+
+test('machine fingerprint cases and replies (SPEC.md section 5b)', () => {
+  const { fingerprintFrom } = require('../../verifiers/node/licensing');
+  for (const c of cases.fingerprint_cases) {
+    assert.strictEqual(fingerprintFrom(c.license_id, c.machine_id, c.hostname), c.fingerprint, JSON.stringify(c));
+  }
+  for (const c of cases.fingerprint_replies) {
+    const r = checkOnlineReply(c.reply, cases.public_key_pem, c.license_id, { now });
+    assert.strictEqual(r.active, c.expect_active, c.name);
+    if (!c.expect_active) assert.strictEqual(r.status, c.name);
+  }
+});

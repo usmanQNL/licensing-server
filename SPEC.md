@@ -129,11 +129,13 @@ On first activation the payload also has `install_token`.
 
 ### 5b. Machine fingerprint binding (server-side, bound licences only)
 
-- A licence with `bind_machine` set (issued for every paid plan unless `--no-bind`) is bound to machines. The app sends `fingerprint`: a hash of the machine ID and hostname, 16 to 128 characters, never the raw values. Without it the reply is `fingerprint_required`.
+- A licence with `bind_machine` set (issued for every paid plan unless `--no-bind`) is bound to machines. The app sends `fingerprint`: a hash of the machine ID and hostname, 16 to 128 characters, never the raw values. Without it the reply is `fingerprint_required`. Unbound licences ignore the field, so apps send it on every check.
+- How the verifiers compute it: lowercase hex SHA-256 of the UTF-8 text `licensing-fp-v1` + `\n` + `license_id` + `\n` + machine ID (trimmed) + `\n` + hostname (trimmed, lowercased). The license ID salts the hash, so the same machine gives different fingerprints on different licences. The machine ID is `/etc/machine-id` (else `/var/lib/dbus/machine-id`) on Linux, `MachineGuid` under `HKLM\SOFTWARE\Microsoft\Cryptography` on Windows, and `IOPlatformUUID` on macOS; empty when it can't be read. `fingerprint_cases` in `verifiers/cases.json` pin the result.
+- The fingerprint is computed fresh on each check and never stored in the cache file, so a copied cache doesn't carry it to another machine.
 - The licence record holds `allowed_fingerprints`, at most `max_installs` hashes. The first machines fill those seats automatically.
 - A new fingerprint on an install that holds a seat is `pending` for 30 days. The reply stays `active` and adds `"fingerprint": "pending"` and `grace_until`.
 - After 30 days it is `fingerprint_blocked`. Paid features turn off until an admin allows the machine: `license_admin.py allow-fingerprint LIC_ID FINGERPRINT [--replace OLD]`.
-- `fingerprint_required` and `fingerprint_blocked` are blocking statuses. Verifiers must treat any status other than `active` as off, as they already do for `limit_reached`.
+- `fingerprint_required` and `fingerprint_blocked` are blocking statuses. Verifiers keep the status (not `unknown`) and turn paid features off, as for `limit_reached`. `active` with `"fingerprint": "pending"` stays on. `fingerprint_replies` in `verifiers/cases.json` cover all four.
 
 ### 5a. License cache file
 

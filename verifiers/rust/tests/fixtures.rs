@@ -130,3 +130,24 @@ fn license_cache_location() {
     assert!(!valid_issuer_url("http://licensing.example.com"));
     assert!(!valid_issuer_url("https://"));
 }
+
+#[test]
+fn fingerprint_cases_and_replies() {
+    use licensing::fingerprint_from;
+    let data: Value = serde_json::from_str(&read("cases.json")).unwrap();
+    for c in data["fingerprint_cases"].as_array().unwrap() {
+        let fp = fingerprint_from(c["license_id"].as_str().unwrap(), c["machine_id"].as_str().unwrap(), c["hostname"].as_str().unwrap());
+        assert_eq!(fp, c["fingerprint"].as_str().unwrap(), "{c}");
+    }
+    let now: DateTime<Utc> = DateTime::parse_from_rfc3339(data["now"].as_str().unwrap()).unwrap().with_timezone(&Utc);
+    let keys = [("", data["public_key_pem"].as_str().unwrap())];
+    for c in data["fingerprint_replies"].as_array().unwrap() {
+        let r = check_online_reply(c["reply"].as_str().unwrap(), &keys, c["license_id"].as_str().unwrap(), now, None);
+        let expect = c["expect_active"].as_bool().unwrap();
+        assert_eq!(r.active, expect, "{}", c["name"]);
+        if !expect {
+            assert_eq!(r.status, c["name"].as_str().unwrap());
+        }
+    }
+    assert_eq!(licensing::machine_fingerprint("LIC-1").len(), 64);
+}

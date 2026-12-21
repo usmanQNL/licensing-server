@@ -88,6 +88,8 @@ def server(tmp_path, monkeypatch):
     data.write_text(json.dumps({"licenses": {
         "LIC-NEW": {"status": "active", "plan": "subscription", "customer": "a", "max_installs": 1},
         "LIC-OLD": {"status": "active", "plan": "subscription", "customer": "b", "max_installs": 1},
+        "LIC-BOUND": {"status": "active", "plan": "subscription", "customer": "c", "max_installs": 1,
+                      "bind_machine": True, "allowed_fingerprints": []},
     }, "installs": {}}))
     port = _free_port()
     url = f"http://127.0.0.1:{port}"
@@ -233,3 +235,18 @@ def test_issuer_url_appears_in_replies_only_when_configured(server, monkeypatch)
     monkeypatch.setattr(server["main"], "ISSUER_URL", "")
     body["install_hash"] = "install-YYYYYY"
     assert "issuer_url" not in client.post("/v1/check", json=body).json()["payload"]
+
+
+def test_refresh_sends_the_machine_fingerprint_for_bound_licenses(server, tmp_path):
+    lic = server["license"]("LIC-BOUND", server["url"])
+    cache = tmp_path / "license.cache.json"
+    s = L.refresh_online_status(lic, server["pub"], str(cache))
+    assert s.contacted and json.loads(s.reply_text)["payload"].get("fingerprint") == "ok", s.reason
+    assert _evaluate(lic, server["pub"], s).valid_for_paid_features
+    assert L.machine_fingerprint("LIC-BOUND") not in cache.read_text()  # never stored in the cache
+    # The same install on another machine: still on, but pending.
+    moved = L.refresh_online_status(lic, server["pub"], str(cache), min_interval=timedelta(0),
+                                    fingerprint=L.fingerprint_from("LIC-BOUND", "other-machine", "other-host"))
+    payload = json.loads(moved.reply_text)["payload"]
+    assert payload["status"] == "active" and payload["fingerprint"] == "pending", moved.reason
+    assert "waiting to be allowed" in moved.reason

@@ -5,7 +5,7 @@
 #
 # Uses plan.sh, so the same tools and the same optional server settings apply
 # (LICENSE_SERVER, INSTALL_HASH, INSTALL_TOKEN). When the server is set and answers
-# revoked, unknown or limit_reached, the gate is false.
+# revoked, unknown, limit_reached, fingerprint_required or fingerprint_blocked, the gate is false.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 feature="${1:?usage: ./gate.sh <feature> [license.json] [public.pem]}"

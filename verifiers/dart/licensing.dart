@@ -5,6 +5,7 @@
 //
 // Dependency (pubspec.yaml):  cryptography: ^2.7.0
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:cryptography/cryptography.dart';
 
@@ -174,3 +175,45 @@ bool sameIssuer(String? licenseIssuer, String? replyIssuer) {
   String norm(String u) => u.replaceAll(RegExp(r'/+$'), '');
   return norm(licenseIssuer) == norm(replyIssuer);
 }
+
+// ---- Machine fingerprint (SPEC.md section 5b) ----
+// Send it as `fingerprint` in the POST /v1/check body. Unbound licenses ignore it.
+
+const fingerprintPrefix = 'licensing-fp-v1';
+
+/// Lowercase hex SHA-256 of "licensing-fp-v1\n<license_id>\n<machine_id>\n<hostname>", with machineId
+/// trimmed and hostname trimmed and lowercased. The raw values never leave the machine.
+Future<String> fingerprintFrom(String licenseId, String machineId, String hostname) async {
+  final text = [fingerprintPrefix, licenseId, machineId.trim(), hostname.trim().toLowerCase()].join('\n');
+  final hash = await Sha256().hash(utf8.encode(text));
+  return hash.bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+}
+
+/// The OS machine ID: /etc/machine-id on Linux, MachineGuid on Windows, IOPlatformUUID on macOS. '' if unreadable.
+/// Mobile platforms have no readable machine ID: pass your own stable ID to fingerprintFrom instead.
+Future<String> readMachineId() async {
+  try {
+    if (Platform.isWindows) {
+      final r = await Process.run('reg', [r'query', r'HKLM\SOFTWARE\Microsoft\Cryptography', '/v', 'MachineGuid']);
+      final line = (r.stdout as String).split(RegExp(r'\r?\n')).firstWhere((l) => l.contains('MachineGuid'), orElse: () => '');
+      return line.trim().isEmpty ? '' : line.trim().split(RegExp(r'\s+')).last;
+    }
+    if (Platform.isMacOS) {
+      final r = await Process.run('ioreg', ['-rd1', '-c', 'IOPlatformExpertDevice']);
+      final m = RegExp(r'"IOPlatformUUID"\s*=\s*"([^"]+)"').firstMatch(r.stdout as String);
+      return m?.group(1) ?? '';
+    }
+    for (final path in ['/etc/machine-id', '/var/lib/dbus/machine-id']) {
+      final f = File(path);
+      if (await f.exists()) {
+        final v = (await f.readAsString()).trim();
+        if (v.isNotEmpty) return v;
+      }
+    }
+  } catch (_) {}
+  return '';
+}
+
+/// fingerprintFrom() for this machine.
+Future<String> machineFingerprint(String licenseId) async =>
+    fingerprintFrom(licenseId, await readMachineId(), Platform.localHostname);
