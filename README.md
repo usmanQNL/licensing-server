@@ -49,7 +49,7 @@ This is not legal advice. The standard licenses are safe to use as they are; hav
 
 ## Use the skill
 
-Add `SKILL.md` to your Claude skills (claude.ai: Capabilities, then Skills). In a new project, ask Claude to add licensing. It asks for the mode, the project's license, application name, languages, whether to enable the online check, and feature names. It then walks you through the keys, verifier, feature gating, and tests.
+Add `SKILL.md` to your Claude skills (claude.ai: Capabilities, then Skills). In a new project, ask Claude to add licensing. It asks for the mode, the project's license, application name, languages, whether to enable the online check, feature names, and for paid modes the seats, tiers, term and machine binding. It then walks you through the keys, verifier, feature gating, and tests.
 
 Other agents can use it too: point them at `SKILL.md` (for example from the project's `AGENTS.md`), since it is plain Markdown with every command written out.
 
@@ -580,6 +580,7 @@ Put these in the same folder as the `Dockerfile`:
 | File | What it is | Made by |
 |---|---|---|
 | `Dockerfile` | the build recipe | this repo |
+| `.gcloudignore` | tells `gcloud run deploy --source .` which files to upload (Cloud Run only) | this repo |
 | `keylist.json` | your signed key list | `sign_keylist.py` on your PC |
 | `root-public.pem` | the root public key | `sign_keylist.py init-root` |
 | `.env` | settings (copy `.env.example`) | you |
@@ -596,7 +597,7 @@ Copy `.env.example` to `.env` in the repo root and fill it in. The server and ev
 
 ## Deploy to Cloud Run
 
-Run these from the folder that holds the `Dockerfile`, `keylist.json`, `root-public.pem` and `.env`. Cloud Build builds the image in Google Cloud. If `gcloud` reports "Building using Buildpacks", you are in the wrong folder.
+Run these from the folder that holds the `Dockerfile`, `keylist.json`, `root-public.pem` and `.env`. Cloud Build builds the image in Google Cloud. `.gcloudignore` sets what is uploaded: only those four files (and `gcp-sa.json` if present). Keep it in that folder. Without it, `gcloud` skips everything in `.gitignore`, which includes `keylist.json`, `root-public.pem` and `.env`, and the build fails at `COPY` with "not found". If `gcloud` reports "Building using Buildpacks", you are in the wrong folder.
 
 **1. One-time setup** (replace the project ID if yours differs):
 ```
