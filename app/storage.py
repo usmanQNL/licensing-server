@@ -45,6 +45,10 @@ class Storage(ABC):
     def delete_license(self, license_id: str) -> None:
         """Delete the license document and all of its install records. Missing ids are ignored."""
 
+    @abstractmethod
+    def list_installs(self, license_id: str) -> list[dict]:
+        """Return the install records of one license: install_hash, first_seen, last_seen (and token_hash)."""
+
 
 class JsonStorage(Storage):
     """Single JSON file. For local development and tests only."""
@@ -118,6 +122,11 @@ class JsonStorage(Storage):
             data["installs"] = {k: v for k, v in data["installs"].items() if not k.startswith(prefix)}
             self._write(data)
 
+    def list_installs(self, license_id):
+        prefix = f"{license_id}:"
+        return [{"install_hash": key[len(prefix):], **record}
+                for key, record in self._read()["installs"].items() if key.startswith(prefix)]
+
 
 class FirestoreStorage(Storage):
     """Google Cloud Firestore. Uses Application Default Credentials."""
@@ -180,6 +189,10 @@ class FirestoreStorage(Storage):
         batch.delete(self.db.collection("licenses").document(license_id))
         batch.commit()
 
+    def list_installs(self, license_id):
+        query = self.db.collection("installs").where("license_id", "==", license_id)
+        return [snap.to_dict() for snap in query.stream()]
+
 
 # ---- Adapter stubs for other clouds and databases ----------------------------------
 # Each stub selects by LICENSE_STORAGE and fails with a clear message until it is implemented.
@@ -192,10 +205,10 @@ class _StubStorage(Storage):
     def _fail(self, *a, **k):
         raise NotImplementedError(
             f"LICENSE_STORAGE={self.name} is not implemented yet. {self.hint} "
-            "Copy the FirestoreStorage class as a template, then implement the eight methods.")
+            "Copy the FirestoreStorage class as a template, then implement the nine methods.")
 
     get_license = get_install = save_install = set_license_status = count_installs = _fail
-    list_licenses = put_license = delete_license = _fail
+    list_licenses = put_license = delete_license = list_installs = _fail
 
     def __init__(self, *a, **k):
         self._fail()

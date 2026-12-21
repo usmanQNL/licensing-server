@@ -74,6 +74,18 @@ On Linux and Mac: `python3 -m venv .venv && .venv/bin/pip install -r requirement
 | `revoke-license LIC-...` | Revoke. The next online check refuses the license. Asks to confirm. |
 | `reinstate-license LIC-...` | Set a revoked license back to active. Asks to confirm. |
 | `purge-expired` | Delete licenses that expired more than 30 days ago, with their installs. Asks to confirm. |
+
+### Find possibly shared licences
+
+`report_overused.py` lists licences whose installs checked in more often than their seats allow. A licence is flagged when the number of distinct install hashes seen in the last `--days` days (default 30) is greater than its `max_installs`. Revoked licences are skipped.
+
+```
+python report_overused.py                       # plain text
+python report_overused.py --days 14 --json      # JSON for another tool
+python report_overused.py --application QuellDAP --firestore-project my-project
+```
+
+Exit status: `0` nothing flagged, `1` at least one flagged, `2` usage or storage error. The script never revokes and never sends mail or messages. Schedule it with cron or Task Scheduler and pipe the output to email, Slack or a file as you prefer. Example: `python report_overused.py --json > overused.json || mail -s "Overused licences" you@example.com < overused.json`.
 | `regenerate-licenses ...` | Reissue every active license with a new signing key (key rotation). |
 | `sign-keylist` | Sign `keys.json` with `keys/root_private.pem` into `keylist.json`. Add `--revoked k0` to block a kid. |
 

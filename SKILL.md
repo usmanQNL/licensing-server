@@ -382,6 +382,7 @@ python issue_license.py <key source> --customer "<CUSTOMER>" --application <app>
 # Manage licenses (from the licensing server repo, inside its .venv)
 admin/list-licenses.sh            # or admin\list-licenses.bat on Windows
 admin/revoke-license.sh <LICENSE_ID>
+python report_overused.py            # licences with more recent installs than seats (exit 1 if any); schedule it yourself
 # or: python license_admin.py <list / show / revoke / reinstate> <...>
 ```
 
