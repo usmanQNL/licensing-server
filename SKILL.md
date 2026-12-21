@@ -41,7 +41,7 @@ Ask only what the chosen mode needs.
 1. **Mode.** Pick one:
    - **OpenSource:** adds a free license file (question 2). No keys, no checks. Record the mode, the app name, the license and its files in `licensing/licensing.md`, then stop.
    - **Subscription:** a signed license with an expiry date, checked at launch, with a 14-day grace period. Its license must carry the `subscription` plan, and every paid feature is on. The old `full` plan was merged into Subscription: never issue it, but licenses issued with it still verify as Subscription.
-   - **Gated:** a signed license listing features. Each paid feature checks its flag before it runs. Its license must carry the `gated` plan. It can have an end date (`--expires-days` or `--expires-on`), with the same 14-day grace period. Paid tiers (`--tier business`, `premium`, `enterprise`) default to one year when no expiry option is given; pass `--perpetual` for no end date. Paid plans are machine-bound by default (`--no-bind` turns it off): a new machine waits 30 days, then needs `license_admin.py allow-fingerprint`. See SPEC.md section 5b. The Python and Node helpers send the fingerprint for you; in Rust and Dart, add `machine_fingerprint(license_id)` (Rust) or `await machineFingerprint(licenseId)` (Dart) to the check body.
+   - **Gated:** a signed license listing features. Each paid feature checks its flag before it runs. Its license must carry the `gated` plan. It can have an end date (`--expires-days` or `--expires-on`), with the same 14-day grace period, or be perpetual. Features can be listed one by one or come from a tier (question 9).
 2. **License.** Which license the project is published under. Every mode gets one, and the templates are in `templates/licenses/` (its `README.md` says where each file goes). If that folder is not next to this skill, use the copy at https://github.com/usmanQNL/licensing-server/tree/master/templates/licenses. Show the user the options for their mode with a one-line description each, and recommend the default.
    - **OpenSource** (pick one): **MIT** (default, the shortest and most used), **Apache-2.0** (adds a patent grant and a `NOTICE` file), **BSD-2-Clause**, or **BSD-3-Clause** (also bars using the owner's name to promote derived products). Then offer two optional add-ons:
      - **DCO sign-off:** contributors sign off each commit. Adds `DCO`, `CONTRIBUTING.md` and the `.github/workflows/dco.yml` check.
@@ -57,13 +57,21 @@ Ask only what the chosen mode needs.
 7. **Gated features** (Gated mode only). List each paid feature. For each one get a **feature ID**, a short description and the code it will guard. The feature ID is the exact lowercase string that goes into the license's `features` list and into the verifier's feature check, for example `sso`, `hourly_sync`, `online_update`. It must never change once a license has been issued with it. Free features are not listed.
 8. **Repositories and where things live.** The name (and URL, if any) of the app's repository, and of the licensing server's repository or deploy location if it has one. The cloud project (or other host) for the server, the license store and the signing secret, if those exist.
 
+9. **Seats, tiers, expiry and machine binding** (Subscription and Gated). Ask each one, with the default:
+   - **Seats:** how many installs one license covers (`--max-installs`, default 1). The online check refuses an install beyond that with `limit_reached`.
+   - **Tiers** (Gated): does the app sell named bundles of features? If yes, the tiers live in `tiers.json` in the licensing server repo: exactly four, `free`, `business`, `premium` and `enterprise`, each including every feature of the one below. Put the app's feature IDs (question 7) in its `catalog` and drag them into tiers with `admin/tier-editor.html`. Licenses are then issued with `--tier NAME`, and the tier's feature IDs are written into the license, so editing `tiers.json` later never changes an issued license. The file currently holds QuellDAP's tiers: for another app, ask before replacing them. Without tiers, list features with `--features`.
+   - **Expiry:** a paid tier (`--tier business`, `premium` or `enterprise`) expires after one year unless `--expires-days`, `--expires-on` or `--perpetual` is given. Everything else is perpetual unless given an expiry. Confirm the term the user sells.
+   - **Machine binding:** paid licenses are bound to machines by default (SPEC.md section 5b). The app sends a hashed machine fingerprint on each online check; the first machines fill the seats, a new machine stays on for 30 days as `pending`, then gets `fingerprint_blocked` until the issuer runs `license_admin.py allow-fingerprint`. Offer `--no-bind` for customers who move between machines often or run in containers whose machine ID changes, and for apps built before verifiers sent a fingerprint. Binding needs the online check (question 6); with it off, binding does nothing. Tell the user once that binding is a deterrent: a patched app can send any fingerprint.
+
 **Record:** write every question and its answer, word for word where it matters, into the "Answers" section of `licensing/licensing.md`. Fill the "Project license" table with the license, its SPDX ID, the copyright holder and year, the add-ons, and each file copied from `templates/licenses/`. For Gated, fill the "Gated features" table now. The guarded code can say "to be wrapped" until Step 6.
 
 ## Step 2: deploy the server (only if there is no server yet)
 
-Follow `README.md`. It covers the storage backend (Firestore or any NoSQL database), the signing key in Secret Manager, the Cloud Run deploy and the environment variables. Manage licenses with the `admin/` scripts (`.bat` on Windows, `.sh` elsewhere: list, show, issue, revoke, reinstate, purge, regenerate, sign key list), `license_admin.py`, or the storage console. Any backend works with `--firestore-project` or `--json-path`.
+Follow `README.md`. It covers the storage backend (Firestore or any NoSQL database), the signing key in Secret Manager, the Cloud Run deploy and the environment variables. Manage licenses with the `admin/` scripts (`.bat` on Windows, `.sh` elsewhere: list, show, issue, revoke, reinstate, purge, regenerate, sign key list), `license_admin.py` (also `allow-fingerprint` to let a new machine in), or the storage console. `report_overused.py` lists licenses with more recent installs than seats; it never revokes, so schedule it and read its output. Any backend works with `--firestore-project` or `--json-path`.
 
 Make the root key and the signing key (Step 4) before deploying, because the server needs the signing key and the key list.
+
+For Cloud Run, deploy from a folder that holds `Dockerfile`, `.gcloudignore`, `keylist.json`, `root-public.pem` and `.env`. Keep `.gcloudignore`: without it, `gcloud` skips the gitignored `keylist.json`, `root-public.pem` and `.env`, and the build fails at `COPY`. Check what will be uploaded with `gcloud meta list-files-for-upload .`. The `Dockerfile` clones the server code from GitHub `master`, so to pick up a server change later, merge it and run the same deploy command again (README, "Redeploy after an update").
 
 Set `LICENSE_ISSUER_URL` on the server to its public URL, with no trailing slash. The server signs it into every reply as `issuer_url`, and `issue_license.py` reads the same variable as its default `--issuer-url`.
 
@@ -135,6 +143,8 @@ Use `issue_license.py` (in this repo), or its wrapper `admin/issue-license.bat` 
 
 Each issue needs one key source: `--key-secret NAME --project PROJECT` (reads the cloud secret store at run time; allowed only when `gcloud`, the AWS CLI or the Azure CLI is installed and signed in), or `--key-file PATH` for a local PEM. With neither flag, `LICENSE_SIGNING_KEY_FILE` or `LICENSE_SECRET_NAME` from the environment or `.env` is used. It also needs `--customer`, `--application`, `--plan`, and `--client-email`. `--client-phone` is optional. Contact details are stored in the license store only, never in the file.
 
+Use the answers to question 9: `--max-installs N` for seats, `--tier NAME` or `--features a,b` for Gated, an expiry option or `--perpetual`, and `--no-bind` only if the user chose it. The issuer writes `bind_machine` into the license store record, not into the file, so it can be changed later in the store without reissuing.
+
 Pass `--issuer-url SERVER` (or set `LICENSE_ISSUER_URL`) so the license carries the server's URL, signed. Use the same value as the server's `LICENSE_ISSUER_URL`. Leave it out only for licenses that never check online. Licenses issued without it stay valid and use the app's configured server URL.
 
 Nothing in the file is encrypted. It is readable JSON with a signature, so the customer can see what it grants but cannot change it.
@@ -143,7 +153,7 @@ The license is a JSON file with `kid`, `payload` and `signature`. The applicatio
 
 **Delivering the file.** Send the `.license.json` file to the customer through your normal channel, and tell them where the app expects it: the path in `<APP_NAME>_LICENSE_FILE` in the app's `.env` (Step 6), or tell them to set that variable to wherever they put the file. Never commit `licenses/` or `*.license.json` to git.
 
-**Record:** the `issue_license.py` command as a reusable template (with placeholders for the customer and contact details), the issuer URL used, the output folder, where the app expects the license file, and one row per issued license (license ID, plan, features, expiry). Never the customer's email or phone.
+**Record:** the `issue_license.py` command as a reusable template (with placeholders for the customer and contact details), the issuer URL used, the output folder, where the app expects the license file, and one row per issued license (license ID, plan, tier, features, seats, bound or not, expiry). Never the customer's email or phone.
 
 ## Step 6: add the verifier
 
@@ -240,7 +250,7 @@ Use the helper, which does all of the above: `refresh_online_status(license_text
 - `revoked`, `unknown`, `limit_reached`, `fingerprint_required` and `fingerprint_blocked` turn paid features off at the next successful check. A machine that is `pending` stays on for 30 days while the issuer decides. Sign-in is never blocked.
 - Let users turn this off in settings. Never hard-code the endpoint URL.
 
-**Record:** on or off, the issuer URL in the licenses, the fallback endpoint setting, the settings key that turns it off, the cache file path (`<APP_NAME>_LICENSE_CACHE`), and the check interval.
+**Record:** on or off, the issuer URL in the licenses, the fallback endpoint setting, the settings key that turns it off, the cache file path (`<APP_NAME>_LICENSE_CACHE`), the check interval, and where the fingerprint comes from (the helper's default, or the app's own value).
 
 ## Step 8: test
 
@@ -249,14 +259,15 @@ Use the helper, which does all of the above: `refresh_online_status(license_text
 - Rust: `cargo test` in `verifiers/rust/`
 - Dart: `dart test` (untested)
 
-The shared cases in `verifiers/cases.json` and the online replies in `verifiers/online-replies.json` must pass before the project ships.
+The shared cases in `verifiers/cases.json` (including `fingerprint_cases` and `fingerprint_replies`) and the online replies in `verifiers/online-replies.json` must pass before the project ships. For a bound license, also run one real check against the server and confirm the reply carries `"fingerprint": "ok"`.
 
 **Record:** the exact test commands for this project, the date they last passed, and mark every step done in the "Progress" table. The work is not finished until `licensing/licensing.md` is complete.
 
 ## Rules
 
 - Keep the private keys (root and signing) out of git and out of app code.
-- Licensing is a deterrent, not DRM. A check on the user's machine can always be bypassed. Say so in the project docs.
+- Licensing is a deterrent, not DRM. A check on the user's machine can always be bypassed, and so can machine binding. Say so in the project docs.
+- Never store the machine fingerprint in the cache file or send raw machine IDs or hostnames anywhere. Compute the fingerprint on each check.
 - Use only the mode the user chose. Don't add checks they didn't ask for.
 - Copy license texts from `templates/licenses/` word for word and fill only the placeholders. Creative Commons is for docs and assets, never code. Say once that this is not legal advice, and that the EULA template needs a lawyer's review.
 - App stores may require in-app purchase for paid digital features on iOS and Android. Check before adding licensing to a mobile app.
@@ -300,6 +311,10 @@ Last updated: <YYYY-MM-DD>
 | Server endpoint URL | <https://...> |
 | Key list URL | <https://.../v1/keys> |
 | Online check | <on / off> |
+| Seats per license | <1> |
+| Tiers | <none / free, business, premium, enterprise from tiers.json> |
+| Default term | <one year (paid tiers) / perpetual / N days> |
+| Machine binding | <on (default) / off: --no-bind> |
 | Grace period | <14 days> |
 | Other answers or decisions | <anything else the user said that changes the setup> |
 
@@ -365,7 +380,8 @@ Key list files: `keys.json` at <path>, `keylist.json` at <path> (and on the serv
 Every command used, in the order they were run, with real names and paths. Placeholders only for per-customer values.
 
 ```bash
-# Step 2: deploy
+# Step 2: deploy (from the folder with Dockerfile, .gcloudignore, keylist.json, root-public.pem, .env)
+gcloud meta list-files-for-upload .   # must list exactly those files
 <command>
 
 # Step 3: verify the server
@@ -377,7 +393,7 @@ curl -sS -X POST <SERVER>/v1/check -H "Content-Type: application/json" -d '{"lic
 <command>
 
 # Step 5: issue a license (template)
-python issue_license.py <key source> --customer "<CUSTOMER>" --application <app> --plan <plan> --client-email "<EMAIL>" --issuer-url <SERVER> <other options as used>
+python issue_license.py <key source> --customer "<CUSTOMER>" --application <app> --plan <plan> --client-email "<EMAIL>" --issuer-url <SERVER> --max-installs <N> <--tier NAME | --features a,b> <--expires-days N | --perpetual> <--no-bind if chosen>
 
 # Manage licenses (from the licensing server repo, inside its .venv)
 admin/list-licenses.sh            # or admin\list-licenses.bat on Windows
@@ -408,6 +424,7 @@ python license_admin.py allow-fingerprint <LICENSE_ID> <FINGERPRINT_HASH>   # le
 | Interval | <once a day> |
 | Setting that turns it off | <settings key> |
 | Cache file (install_hash, install_token, cached reply, last_seen, key list) | <path from QUELLDAP_LICENSE_CACHE> |
+| Machine fingerprint | <helper default (machine ID + hostname) / app's own value: where it comes from> |
 
 ## Gated features
 
@@ -421,9 +438,9 @@ Feature IDs are the exact strings in the license's `features` list. Never rename
 
 No customer contact details here; those stay in the license store.
 
-| License ID | Plan | Features | Expires | Issued |
-|---|---|---|---|---|
-| <id> | <plan> | <features> | <date> | <date> |
+| License ID | Plan | Tier | Features | Seats | Bound | Expires | Issued |
+|---|---|---|---|---|---|---|---|
+| <id> | <plan> | <tier or -> | <features> | <N> | <yes / no> | <date or never> | <date> |
 
 ## Tests
 

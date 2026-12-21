@@ -49,7 +49,7 @@ This is not legal advice. The standard licenses are safe to use as they are; hav
 
 ## Use the skill
 
-Add `SKILL.md` to your Claude skills (claude.ai: Capabilities, then Skills). In a new project, ask Claude to add licensing. It asks for the mode, the project's license, application name, languages, whether to enable the online check, and feature names. It then walks you through the keys, verifier, feature gating, and tests.
+Add `SKILL.md` to your Claude skills (claude.ai: Capabilities, then Skills). In a new project, ask Claude to add licensing. It asks for the mode, the project's license, application name, languages, whether to enable the online check, feature names, and for paid modes the seats, tiers, term and machine binding. It then walks you through the keys, verifier, feature gating, and tests.
 
 Other agents can use it too: point them at `SKILL.md` (for example from the project's `AGENTS.md`), since it is plain Markdown with every command written out.
 
