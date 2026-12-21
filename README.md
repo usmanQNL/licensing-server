@@ -4,6 +4,7 @@ Reusable licensing for your projects: signed Ed25519 license files, a daily onli
 
 - `SKILL.md`: the add-licensing skill, which walks an agent (Claude, or any agent that reads skill files) through adding licensing to a project. [`docs/licensing-skill-flow.html`](docs/licensing-skill-flow.html) shows its steps and the files each one creates.
 - `SPEC.md`: the license file, key list, online check and cache formats that every part follows.
+- `.claude-plugin/plugin.json`, `commands/`: the Claude Code plugin (`/licensing:issue-licence`, `/licensing:overuse-report`). See [Install as a plugin](#install-as-a-plugin).
 - `issue_license.py`: signs license files and registers them in the storage backend (Firestore or a JSON file). Paid tiers get a one-year expiry and machine binding by default.
 - `tiers.json` and `tiers.py`: the named feature sets (Free, Business, Premium, Enterprise) that `--tier` expands into features. Edit them with `admin/tier-editor.html`. See [Tiers](#tiers).
 - `report_overused.py`: lists licences with more recent installs than seats, for spotting shared licences. See [Find possibly shared licences](#find-possibly-shared-licences).
@@ -15,6 +16,17 @@ Reusable licensing for your projects: signed Ed25519 license files, a daily onli
 - `templates/licenses/`: open-source and paid license texts that the skill copies into a project. See [Choose a license](#choose-a-license).
 
 Licensing is a deterrent, not DRM. A check on the user's machine can always be bypassed. Use the online check and revocation to limit the damage.
+
+## Install as a plugin
+
+This repo is also a Claude Code plugin, `licensing`, listed in the `pigeonholes` marketplace (in the `distribution` repo). It gives you the add-licensing skill and two commands: `/licensing:issue-licence` (dry run first, then issues after you confirm) and `/licensing:overuse-report` (runs `report_overused.py`).
+
+```
+/plugin marketplace add usmanQNL/distribution
+/plugin install licensing@pigeonholes
+```
+
+Install `distribution@pigeonholes` as well if you want release builds. Each plugin has its own version in its `plugin.json`.
 
 ## Choose a mode
 
@@ -690,14 +702,3 @@ Copyright 2026 Usman Ahmad.
 Licensed under the [Apache License, Version 2.0](LICENSE). See [NOTICE](NOTICE) for attribution.
 
 The license templates in `templates/licenses/` are separate: the skill copies them into the projects you apply it to, and they do not change this repo's license. The standard license texts keep their own terms and copyright notices.
-
-## Install as a plugin
-
-This repo is also a Claude Code plugin, `licensing`, listed in the `pigeonholes` marketplace (in the `distribution` repo). It gives you the add-licensing skill and two commands: `/licensing:issue-licence` (dry run first, then issues after you confirm) and `/licensing:overuse-report` (runs `report_overused.py`).
-
-```
-/plugin marketplace add usmanQNL/distribution
-/plugin install licensing@pigeonholes
-```
-
-Install `distribution@pigeonholes` as well if you want release builds. Each plugin has its own version in its `plugin.json`.
