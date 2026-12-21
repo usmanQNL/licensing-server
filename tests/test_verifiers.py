@@ -98,3 +98,23 @@ def test_fingerprint_replies():
         assert result.active == case["expect_active"], case["name"]
         if not case["expect_active"]:
             assert result.status == case["name"]  # the status is kept, not folded into "unknown"
+
+
+def _when(text):
+    return datetime.strptime(text, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc) if text else None
+
+
+def test_shared_status_cases():
+    # check_license() is the one verdict an app asks for. Every verifier must give the same answers.
+    from licensing import check_license
+    for case in CASES["status_cases"]:
+        result = check_license(
+            case["license"], CASES["public_key_pem"], case["mode"],
+            reply_text=case.get("reply"), checked_at=_when(case.get("checked_at")),
+            licence_date=_when(case.get("licence_date")), last_seen=_when(case.get("last_seen")), now=NOW,
+        )
+        expect = case["expect"]
+        assert result.valid_for_paid_features == expect["valid"], case["name"]
+        assert result.state == expect["state"], case["name"]
+        if "days_left" in expect:
+            assert result.days_left == expect["days_left"], case["name"]

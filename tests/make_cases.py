@@ -66,6 +66,51 @@ CASES = [
 ]
 
 
+# One verdict per case, from check_license() (all verifiers). Times are fixed inputs; NOW is the clock.
+# license: payload changes to BASE. reply: fields of a signed /v1/check reply, or None for no reply.
+# reply_license_id: the license the reply is for (default LIC-1). checked_at / licence_date / last_seen:
+# optional times. expect: valid_for_paid_features, state, and days_left when the window applies.
+STATUS_CASES = [
+    {"name": "ok_checked_recently", "mode": "subscription",
+     "license": {"plan": "subscription", "expires_at": "2026-12-10T12:00:00Z"}, "reply": None,
+     "checked_at": "2026-11-09T12:00:00Z", "expect": {"valid": True, "state": "ok", "days_left": 29}},
+    {"name": "ok_active_reply", "mode": "subscription",
+     "license": {"plan": "subscription", "expires_at": "2026-12-10T12:00:00Z"}, "reply": {"status": "active"},
+     "checked_at": "2026-11-09T12:00:00Z", "expect": {"valid": True, "state": "ok", "days_left": 29}},
+    {"name": "window_counts_from_last_checkin", "mode": "subscription",
+     "license": {"plan": "subscription", "expires_at": "2026-12-10T12:00:00Z"}, "reply": None,
+     "checked_at": "2026-10-20T12:00:00Z", "expect": {"valid": True, "state": "ok", "days_left": 9}},
+    {"name": "pending_fingerprint", "mode": "subscription",
+     "license": {"plan": "subscription", "expires_at": "2026-12-10T12:00:00Z"},
+     "reply": {"status": "active", "fingerprint": "pending", "grace_until": "2026-12-10T11:00:00Z"},
+     "checked_at": "2026-11-09T12:00:00Z", "expect": {"valid": True, "state": "pending", "days_left": 29}},
+    {"name": "blocked_fingerprint", "mode": "subscription",
+     "license": {"plan": "subscription", "expires_at": "2026-12-10T12:00:00Z"},
+     "reply": {"status": "fingerprint_blocked"}, "checked_at": "2026-11-09T12:00:00Z",
+     "expect": {"valid": False, "state": "blocked"}},
+    {"name": "blocked_revoked", "mode": "subscription",
+     "license": {"plan": "subscription", "expires_at": "2026-12-10T12:00:00Z"}, "reply": {"status": "revoked"},
+     "checked_at": "2026-11-09T12:00:00Z", "expect": {"valid": False, "state": "blocked"}},
+    {"name": "reply_for_other_licence_is_ignored", "mode": "subscription",
+     "license": {"plan": "subscription", "expires_at": "2026-12-10T12:00:00Z"}, "reply": {"status": "revoked"},
+     "reply_license_id": "LIC-OTHER", "checked_at": "2026-11-09T12:00:00Z",
+     "expect": {"valid": True, "state": "ok", "days_left": 29}},
+    {"name": "offline_expired", "mode": "subscription",
+     "license": {"plan": "subscription", "expires_at": "2026-12-10T12:00:00Z"}, "reply": None,
+     "licence_date": "2026-10-01T12:00:00Z", "expect": {"valid": False, "state": "offline_expired"}},
+    {"name": "licence_expired", "mode": "subscription",
+     "license": {"plan": "subscription", "expires_at": "2026-10-21T12:00:00Z"}, "reply": None,
+     "checked_at": "2026-11-09T12:00:00Z", "expect": {"valid": False, "state": "expired"}},
+    {"name": "clock_moved_back", "mode": "subscription",
+     "license": {"plan": "subscription", "expires_at": "2026-12-10T12:00:00Z"}, "reply": None,
+     "checked_at": "2026-11-09T12:00:00Z", "last_seen": "2026-11-11T12:00:00Z",
+     "expect": {"valid": False, "state": "clock"}},
+    {"name": "opensource_has_no_window", "mode": "opensource",
+     "license": {"plan": "opensource"}, "reply": None, "licence_date": "2026-01-01T12:00:00Z",
+     "expect": {"valid": True, "state": "ok"}},
+]
+
+
 def canonical(payload):
     return json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
 
@@ -123,12 +168,27 @@ def main():
         fingerprint_replies.append({"name": name, "license_id": "LIC-1", "reply": json.dumps(signed(reply)),
                                     "expect_active": expect})
 
+    status_cases = []
+    for case in STATUS_CASES:
+        license_text = json.dumps(signed({**BASE, **case["license"]}))
+        item = {"name": case["name"], "mode": case["mode"], "license": license_text, "expect": case["expect"]}
+        if case.get("reply") is not None:
+            reply = {"v": 1, "license_id": case.get("reply_license_id", "LIC-1"), "status": case["reply"]["status"],
+                     "max_installs": 1, "checked_at": "2026-11-10T11:00:00Z", "valid_until": "2026-11-17T11:00:00Z",
+                     **{k: v for k, v in case["reply"].items() if k != "status"}}
+            item["reply"] = json.dumps(signed(reply))
+        for field in ("checked_at", "licence_date", "last_seen"):
+            if field in case:
+                item[field] = case[field]
+        status_cases.append(item)
+
     path = ROOT / "verifiers" / "cases.json"
     path.write_text(json.dumps({"now": NOW, "public_key_pem": pem, "cases": out, "issuer_cases": issuer_cases,
-                               "fingerprint_cases": fingerprint_cases, "fingerprint_replies": fingerprint_replies},
+                               "fingerprint_cases": fingerprint_cases, "fingerprint_replies": fingerprint_replies,
+                               "status_cases": status_cases},
                                indent=2) + "\n", encoding="utf-8")
     print(f"wrote {len(out)} license cases, {len(issuer_cases)} issuer cases, {len(fingerprint_cases)} fingerprint "
-          f"cases and {len(fingerprint_replies)} fingerprint replies to {path}")
+          f"cases, {len(fingerprint_replies)} fingerprint replies and {len(status_cases)} status cases to {path}")
 
 
 if __name__ == "__main__":

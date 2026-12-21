@@ -222,15 +222,15 @@ For Gated mode, do this in the project:
    keys = load_trusted_keys(ROOT_PUBLIC_PEM, cache_path=cache_path, endpoint=SERVER_URL)
    online = refresh_online_status(license_text, keys, cache_path, endpoint=SERVER_URL)  # Step 7; skip if off
 
-   result = evaluate(license_text, keys, mode="gated", license_id=lic_id, features_needed=["online_update"],
-                     reply_text=online.reply_text, last_seen=online.last_seen)
+   result = check_license(license_text, keys, mode="gated", license_id=lic_id, features_needed=["online_update"],
+                          reply_text=online.reply_text, checked_at=online.checked_at, last_seen=online.last_seen)
    if result.valid_for_paid_features:
        run_online_update()
    else:
        show_upgrade_message("online_update")
    ```
 
-   Node uses `evaluate(...)` with `featuresNeeded: ['online_update']`. The full examples are in `verifiers/python/example_gated.py` and `verifiers/node/example_gated.js`.
+   `check_license` is the one call the app needs. It applies the 30-day check-in window to paid licences, so paid features turn off after 30 days without a check-in (`state == "offline_expired"`). Node uses `checkLicense(...)` with `featuresNeeded: ['online_update']`. `evaluate` is the older call and does not apply the window. The full examples are in `verifiers/python/example_gated.py` and `verifiers/node/example_gated.js`.
 
 Always test a valid license, an expired one, a tampered one, a wrong plan and a missing feature. Use the shared cases in `verifiers/cases.json`.
 

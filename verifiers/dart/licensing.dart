@@ -105,6 +105,187 @@ Future<LicenseResult> verifyLicense(
   return LicenseResult(true, inGrace ? 'in grace period' : 'valid', payload, inGrace);
 }
 
+// ---- Signed /v1/check reply (SPEC.md section 5) ----
+
+class OnlineResult {
+  final bool active;
+  final String status;
+  final String reason;
+  final bool fresh;
+  final bool pending;
+  OnlineResult(this.active, this.status, this.reason, this.fresh, [this.pending = false]);
+}
+
+/// Verify a signed reply. Never throws for bad input. Pure: no network.
+Future<OnlineResult> checkOnlineReply(
+  String text,
+  dynamic keys,
+  String licenseId, {
+  required DateTime now,
+  DateTime? lastSeen,
+  String? issuerUrl,
+}) async {
+  OnlineResult invalid(String reason) => OnlineResult(false, 'invalid', reason, false);
+  if (lastSeen != null && now.isBefore(lastSeen.subtract(const Duration(minutes: 5)))) {
+    return invalid('system clock moved backwards');
+  }
+  Map<String, dynamic> payload;
+  try {
+    final doc = jsonDecode(text) as Map<String, dynamic>;
+    payload = doc['payload'] as Map<String, dynamic>;
+    if (!await _verifySignature(doc, keys)) return invalid('invalid or unreadable reply');
+  } catch (_) {
+    return invalid('invalid or unreadable reply');
+  }
+  if (payload['v'] != supportedVersion) return invalid('unsupported reply version');
+  if (payload['license_id'] != licenseId) return invalid('reply is for a different license');
+  if (!sameIssuer(issuerUrl, payload['issuer_url'] as String?)) return invalid('reply is from a different issuer');
+
+  final status = '${payload['status'] ?? 'unknown'}';
+  final validUntil = DateTime.tryParse('${payload['valid_until'] ?? ''}')?.toUtc();
+  if (validUntil == null) return invalid('invalid valid_until');
+  if (now.isAfter(validUntil)) return OnlineResult(false, status, 'cached reply is too old, check again', false);
+
+  switch (status) {
+    case 'active':
+      if (payload['fingerprint'] == 'pending') {
+        final until = '${payload['grace_until'] ?? ''}';
+        return OnlineResult(true, status, 'active; this machine is waiting to be allowed until $until', true, true);
+      }
+      return OnlineResult(true, status, 'active', true);
+    case 'fingerprint_required':
+      return OnlineResult(false, status, 'this license is bound to machines and the check sent no fingerprint', true);
+    case 'fingerprint_blocked':
+      return OnlineResult(false, status, 'this machine is not allowed on the license; ask the issuer to allow it', true);
+    case 'limit_reached':
+      return OnlineResult(false, status, 'seat limit reached for this license', true);
+    case 'revoked':
+      return OnlineResult(false, status, 'license revoked', true);
+    default:
+      return OnlineResult(false, 'unknown', 'license not recognised by the server', true);
+  }
+}
+
+// ---- One call for the app: checkLicense ----
+// The one verdict an app asks for. Composes the rules above into one status. It makes no network
+// call: pass in the cached reply from your own check-in. Same answers as the Python check_license().
+// The network step (fetching the reply) is not in this file: call your own check-in, then pass the reply in.
+const checkInWindow = Duration(days: 30);
+
+class LicenseStatus {
+  final bool validForPaidFeatures;
+  /// ok | pending | blocked | expired | offline_expired | clock | invalid
+  final String state;
+  final String reason;
+  /// The server's reply status, or 'no_check_in' / 'clock' when the local rules decided.
+  final String status;
+  /// The license plan: opensource, subscription or gated.
+  final String tier;
+  final List<String> features;
+  final String licensedTo;
+  /// Days left in the 30-day window (paid licences only).
+  final int? daysLeft;
+  /// While the machine is pending, the time it is blocked.
+  final String graceUntil;
+  final bool inGrace;
+  final Map<String, dynamic> payload;
+  LicenseStatus({
+    required this.validForPaidFeatures,
+    required this.state,
+    required this.reason,
+    this.status = '',
+    this.tier = '',
+    this.features = const [],
+    this.licensedTo = '',
+    this.daysLeft,
+    this.graceUntil = '',
+    this.inGrace = false,
+    this.payload = const {},
+  });
+}
+
+/// The reply's pending grace time, or null when the reply is not pending. Reply must verify.
+Future<String?> _pendingGrace(String text, dynamic keys) async {
+  try {
+    final doc = jsonDecode(text) as Map<String, dynamic>;
+    final payload = doc['payload'] as Map<String, dynamic>;
+    if (!await _verifySignature(doc, keys)) return null;
+    if (payload['fingerprint'] != 'pending') return null;
+    return (payload['grace_until'] ?? '').toString();
+  } catch (_) {
+    return null;
+  }
+}
+
+/// Never throws for bad input. [replyText] is the cached signed /v1/check reply, or null.
+/// [checkedAt] is the last successful check-in; [licenceDate] counts the window when there was none.
+Future<LicenseStatus> checkLicense(
+  String text,
+  dynamic keys,
+  String mode, {
+  String? replyText,
+  String? licenseId,
+  DateTime? checkedAt,
+  DateTime? lastSeen,
+  DateTime? licenceDate,
+  List<String> featuresNeeded = const [],
+  bool checkIn = true,
+  DateTime? now,
+}) async {
+  now ??= DateTime.now().toUtc();
+  final local = await verifyLicense(text, keys, mode, featuresNeeded: featuresNeeded, now: now);
+  final payload = local.payload;
+  final tier = canonicalPlan('${payload['plan'] ?? ''}');
+  final features = ((payload['features'] ?? []) as List).cast<String>();
+  final licensedTo = '${payload['customer'] ?? ''}';
+  LicenseStatus fail(bool valid, String state, String reason, {String status = '', int? daysLeft}) => LicenseStatus(
+        validForPaidFeatures: valid, state: state, reason: reason, status: status, tier: tier,
+        features: features, licensedTo: licensedTo, daysLeft: daysLeft, inGrace: local.inGrace, payload: payload);
+
+  if (lastSeen != null && now.isBefore(lastSeen.subtract(const Duration(minutes: 5)))) {
+    return fail(false, 'clock', 'system clock moved backwards', status: 'clock');
+  }
+  if (!local.valid) {
+    return fail(false, local.reason.contains('expired') ? 'expired' : 'invalid', local.reason);
+  }
+
+  int? daysLeft;
+  if (checkIn && tier != 'opensource') {
+    DateTime? reference = checkedAt ?? licenceDate;
+    if (reference == null && payload['issued_at'] != null) {
+      reference = DateTime.tryParse('${payload['issued_at']}')?.toUtc();
+    }
+    if (reference != null) {
+      final cutOff = reference.add(checkInWindow);
+      daysLeft = now.isAfter(cutOff) ? 0 : cutOff.difference(now).inSeconds ~/ 86400;
+      if (now.isAfter(cutOff)) {
+        return fail(false, 'offline_expired', 'no check-in with the licensing server for 30 days',
+            status: 'no_check_in', daysLeft: 0);
+      }
+    }
+  }
+
+  if (replyText == null || !checkIn) {
+    return LicenseStatus(validForPaidFeatures: true, state: 'ok', reason: 'valid', tier: tier, features: features,
+        licensedTo: licensedTo, daysLeft: daysLeft, inGrace: local.inGrace, payload: payload);
+  }
+  final id = licenseId ?? '${payload['license_id'] ?? ''}';
+  final online = await checkOnlineReply(replyText, keys, id, now: now, lastSeen: lastSeen,
+      issuerUrl: payload['issuer_url'] as String?);
+  if (online.fresh && !online.active) {
+    return fail(false, 'blocked', online.reason, status: online.status, daysLeft: daysLeft);
+  }
+  if (online.fresh) {
+    final grace = await _pendingGrace(replyText, keys);
+    return LicenseStatus(validForPaidFeatures: true, state: grace != null ? 'pending' : 'ok', reason: online.reason,
+        status: online.status, tier: tier, features: features, licensedTo: licensedTo, daysLeft: daysLeft,
+        graceUntil: grace ?? '', inGrace: local.inGrace, payload: payload);
+  }
+  // A reply that is missing, badly signed, for another licence or too old is ignored (as in evaluate()).
+  return LicenseStatus(validForPaidFeatures: true, state: 'ok', reason: 'valid', tier: tier, features: features,
+      licensedTo: licensedTo, daysLeft: daysLeft, inGrace: local.inGrace, payload: payload);
+}
+
 // ---- Locating the license file (.env: <APP_NAME>_LICENSE_FILE) ----
 // Pure string helpers, so they work in Flutter too. Read the variable from your app's .env
 // (for example with flutter_dotenv) or Platform.environment. It holds the full path; resolve a relative

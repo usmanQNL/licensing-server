@@ -262,6 +262,128 @@ pub fn evaluate(text: &str, keys: Keys, mode: &str, license_id: &str, reply: Opt
     local
 }
 
+// ---- One call for the app: check_license ----
+// The one verdict an app asks for. It composes the rules above and returns one status. It makes no
+// network call: fetch the reply with the app's refresh step and pass the cached text in.
+// Sign-in never depends on it. Same answers as the Python check_license() and Node checkLicense().
+
+/// The inputs to check_license beyond the license text. Use Default for the common case.
+#[derive(Default)]
+pub struct CheckInputs<'a> {
+    /// The cached signed /v1/check reply, or None.
+    pub reply: Option<&'a str>,
+    /// The license ID to match the reply against. Defaults to the license's own ID.
+    pub license_id: Option<&'a str>,
+    /// The last successful check-in with the server.
+    pub checked_at: Option<DateTime<Utc>>,
+    /// The newest time the app has seen. Turns paid features off when the clock went back.
+    pub last_seen: Option<DateTime<Utc>>,
+    /// The date to count the 30-day window from before any check-in (for example the file's date).
+    pub licence_date: Option<DateTime<Utc>>,
+    /// Features the app needs from a gated license.
+    pub features_needed: &'a [&'a str],
+    /// Set true for the normal case: it applies the 30-day window to paid licences and checks the reply.
+    /// Default is false, so set it explicitly.
+    pub check_in: bool,
+}
+
+#[derive(Debug, PartialEq)]
+pub struct LicenseStatus {
+    pub valid_for_paid_features: bool,
+    /// ok | pending | blocked | expired | offline_expired | clock | invalid
+    pub state: String,
+    pub reason: String,
+    /// The server's reply status, or "no_check_in" / "clock" when the local rules decided.
+    pub status: String,
+    /// The license plan: opensource, subscription or gated.
+    pub tier: String,
+    pub features: Vec<String>,
+    pub licensed_to: String,
+    /// Days left in the 30-day window (paid licences only).
+    pub days_left: Option<i64>,
+    /// While the machine is pending, the time it is blocked.
+    pub grace_until: String,
+    pub in_grace: bool,
+    pub payload: Value,
+}
+
+fn pending_grace(text: &str, keys: Keys) -> Option<String> {
+    let doc: Value = serde_json::from_str(text).ok()?;
+    let payload = verified_payload(&doc, keys)?;
+    if payload.get("fingerprint").and_then(|f| f.as_str()) != Some("pending") {
+        return None;
+    }
+    Some(payload.get("grace_until").and_then(|g| g.as_str()).unwrap_or("").to_string())
+}
+
+pub fn check_license(text: &str, keys: Keys, mode: &str, i: &CheckInputs, now: DateTime<Utc>) -> LicenseStatus {
+    let local = verify_license(text, keys, mode, i.features_needed, now);
+    let payload = local.payload.clone();
+    let tier = canonical_plan(payload.get("plan").and_then(|p| p.as_str()).unwrap_or("")).to_string();
+    let features: Vec<String> = payload.get("features").and_then(|f| f.as_array())
+        .map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect())
+        .unwrap_or_default();
+    let licensed_to = payload.get("customer").and_then(|c| c.as_str()).unwrap_or("").to_string();
+    let base = |valid: bool, state: &str, reason: &str| LicenseStatus {
+        valid_for_paid_features: valid,
+        state: state.into(),
+        reason: reason.into(),
+        status: String::new(),
+        tier: tier.clone(),
+        features: features.clone(),
+        licensed_to: licensed_to.clone(),
+        days_left: None,
+        grace_until: String::new(),
+        in_grace: local.in_grace,
+        payload: payload.clone(),
+    };
+    if clock_moved_back(now, i.last_seen) {
+        return LicenseStatus { status: "clock".into(), ..base(false, "clock", "system clock moved backwards") };
+    }
+    if !local.valid {
+        let state = if local.reason.contains("expired") { "expired" } else { "invalid" };
+        return base(false, state, &local.reason);
+    }
+
+    let mut days_left = None;
+    if i.check_in && tier != "opensource" {
+        let reference = i.checked_at.or(i.licence_date).or_else(|| {
+            payload.get("issued_at").and_then(|v| v.as_str()).and_then(parse_time)
+        });
+        if let Some(reference) = reference {
+            let cut_off = reference + Duration::days(30);
+            days_left = Some(std::cmp::max(0, (cut_off - now).num_days()));
+            if now > cut_off {
+                return LicenseStatus {
+                    status: "no_check_in".into(),
+                    ..base(false, "offline_expired", "no check-in with the licensing server for 30 days")
+                };
+            }
+        }
+    }
+
+    let reply = match i.reply {
+        Some(r) if i.check_in => r,
+        _ => return LicenseStatus { days_left, ..base(true, "ok", "valid") },
+    };
+    let license_id = i.license_id.map(str::to_string)
+        .or_else(|| payload.get("license_id").and_then(|v| v.as_str()).map(String::from))
+        .unwrap_or_default();
+    let issuer = payload.get("issuer_url").and_then(|u| u.as_str());
+    let online = check_online_reply_for_issuer(reply, keys, &license_id, issuer, now, i.last_seen);
+    if online.fresh && !online.active {
+        return LicenseStatus { status: online.status.clone(), days_left, ..base(false, "blocked", &online.reason) };
+    }
+    if online.fresh {
+        if let Some(grace_until) = pending_grace(reply, keys) {
+            return LicenseStatus { status: online.status.clone(), days_left, grace_until, ..base(true, "pending", &online.reason) };
+        }
+        return LicenseStatus { status: online.status.clone(), days_left, ..base(true, "ok", &online.reason) };
+    }
+    // A reply that is missing, badly signed, for another licence or too old is ignored, as in evaluate().
+    LicenseStatus { days_left, ..base(true, "ok", "valid") }
+}
+
 // ---- Locating the license file (.env: <APP_NAME>_LICENSE_FILE) ----
 
 /// Name of the .env variable that holds the license file's location, e.g. "QuellDAP" -> "QUELLDAP_LICENSE_FILE".
