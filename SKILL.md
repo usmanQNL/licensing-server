@@ -157,11 +157,13 @@ The license is a JSON file with `kid`, `payload` and `signature`. The applicatio
 
 ## Step 6: add the verifier
 
-Copy the verifier for the chosen language into the project:
-- Python: `verifiers/python/licensing.py`
-- Node.js: `verifiers/node/licensing.js`
-- Rust: `verifiers/rust/`
-- Dart/Flutter: `verifiers/dart/licensing.dart` (untested. Run `dart test` against `verifiers/cases.json` first.)
+Add the verifier package for the chosen language, pinned to an exact version:
+- Python: `pip install pigeonholes-licensing==0.1.0` (module `licensing`)
+- Node.js: `npm install @pigeonholes/licensing@0.1.0`
+- Rust: `pigeonholes-licensing = "0.1.0"` in `Cargo.toml` (code uses `use licensing::...`)
+- Dart/Flutter: `pigeonholes_licensing: 0.1.0` in `pubspec.yaml` (untested. Run `dart test` against `verifiers/cases.json` first.)
+
+The packages are built from this repo but not yet published. Until they are, copy the file instead: `verifiers/python/licensing.py`, `verifiers/node/licensing.js`, the `verifiers/rust/` crate as a path dependency, or `verifiers/dart/lib/pigeonholes_licensing.dart`.
 
 ### Where the app finds the license file (`.env`)
 
@@ -258,7 +260,7 @@ Use the helper, which does all of the above: `refresh_online_status(license_text
 - Python: `pytest -q`
 - Node: `node --test tests/node/test.js`
 - Rust: `cargo test` in `verifiers/rust/`
-- Dart: `dart test` (untested)
+- Dart: `dart test` in `verifiers/dart/` (untested)
 
 The shared cases in `verifiers/cases.json` (including `fingerprint_cases` and `fingerprint_replies`) and the online replies in `verifiers/online-replies.json` must pass before the project ships. For a bound license, also run one real check against the server and confirm the reply carries `"fingerprint": "ok"`.
 

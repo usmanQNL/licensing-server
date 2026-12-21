@@ -1,7 +1,20 @@
 [package]
-name = "licensing"
+name = "pigeonholes-licensing"
 version = "0.1.0"
 edition = "2021"
+description = "Licence checks for Rust apps: Ed25519 signatures, expiry, and the 30-day check-in window, behind one check_license call."
+license = "Apache-2.0"
+repository = "https://github.com/usmanQNL/licensing-server"
+homepage = "https://github.com/usmanQNL/licensing-server"
+readme = "README.md"
+keywords = ["licensing", "license", "ed25519", "subscription"]
+categories = ["authentication"]
+include = ["src/**", "tests/**", "README.md", "LICENSE", "Cargo.toml"]
+rust-version = "1.74"
+
+[lib]
+# Kept as `licensing` so existing `use licensing::...` lines keep working.
+name = "licensing"
 
 [dependencies]
 ed25519-dalek = "2"

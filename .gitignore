@@ -46,3 +46,8 @@ verifiers/rust/Cargo.lock
 samples/node/package-lock.json
 node_modules/
 .dart_tool/
+
+# Python packaging output for the verifier package
+verifiers/python/build/
+verifiers/python/dist/
+*.egg-info/

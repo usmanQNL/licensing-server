@@ -1,0 +1,17 @@
+{
+  "name": "@pigeonholes/licensing",
+  "version": "0.1.0",
+  "description": "Licence checks for Node.js apps: Ed25519 signatures, expiry, and the 30-day check-in window, behind one checkLicense call.",
+  "main": "licensing.js",
+  "files": ["licensing.js", "README.md", "LICENSE"],
+  "keywords": ["licensing", "license", "ed25519", "subscription"],
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/usmanQNL/licensing-server.git",
+    "directory": "verifiers/node"
+  },
+  "homepage": "https://github.com/usmanQNL/licensing-server",
+  "engines": { "node": ">=18" },
+  "publishConfig": { "access": "public" }
+}

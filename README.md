@@ -281,7 +281,7 @@ else:
     print("Paid features are off:", result.reason)
 ```
 
-Copy `verifiers/python/licensing.py` into your project. It needs `cryptography`. See `verifiers/python/example.py` for a full script:
+Install the verifier package with `pip install pigeonholes-licensing==0.1.0` (module `licensing`, needs `cryptography`). Until it is published to PyPI, copy `verifiers/python/licensing.py` into your project instead. See `verifiers/python/example.py` for a full script:
 
 ```bash
 python verifiers/python/example.py path/to/license.json path/to/license-public.pem
@@ -300,11 +300,11 @@ python verifiers/python/example_gated.py path/to/gated-license.json path/to/lice
 
 ### Rust
 
-`verifiers/rust/` has the full verifier: license files, `kid` key selection, the online reply check, and `evaluate`. It passes the shared cases and the online-reply fixtures. Add it with `cargo add` or copy the crate, and run `cargo test`.
+`verifiers/rust/` is the `pigeonholes-licensing` crate: license files, `kid` key selection, the online reply check, and `evaluate`. It passes the shared cases and the online-reply fixtures. Add `pigeonholes-licensing = "0.1.0"` to `Cargo.toml` (the code keeps `use licensing::...`), or use a path dependency until it is on crates.io. Run `cargo test` in `verifiers/rust/`.
 
 ### Dart and Flutter (available, untested)
 
-`verifiers/dart/licensing.dart` is available, but it has not been tested. It was written without a Dart SDK. It uses the `cryptography` package. Before you ship it, run the shared cases in `verifiers/cases.json` with `dart test` and fix any failures.
+`verifiers/dart/` is the `pigeonholes_licensing` package (library in `verifiers/dart/lib/`). It has not been tested. It was written without a Dart SDK. It uses the `cryptography` package, and `publish_to: none` stays until the tests pass. Before you ship it, run the shared cases in `verifiers/cases.json` with `dart test` and fix any failures.
 
 ### Node.js
 
@@ -323,7 +323,7 @@ if (result.valid) {
 }
 ```
 
-Copy `verifiers/node/licensing.js` into your project. It uses only Node's built-in crypto. See `verifiers/node/example.js` for a full script:
+Install the verifier package with `npm install @pigeonholes/licensing@0.1.0`. Until it is published to npm, copy `verifiers/node/licensing.js` into your project instead. It uses only Node's built-in crypto. See `verifiers/node/example.js` for a full script:
 
 ```bash
 node verifiers/node/example.js path/to/license.json path/to/license-public.pem
@@ -354,6 +354,26 @@ Ready-made **Licensing Plan** (plan details as JSON) and **Licensing Gate** (`tr
 - [curl](samples/curl/plan.sh) ([gate](samples/curl/gate.sh))
 
 Server-side gates, which refuse a paid route with HTTP 403 and can't be bypassed from the browser: [FastAPI](samples/python/server_fastapi.py), [Express](samples/node/server_express.js) (backend for React and vanilla JS), [Rack](samples/ruby/license_gate_middleware.rb) and [axum](samples/rust/server/src/main.rs). See [Server-side gate](samples/README.md#server-side-gate-the-one-that-cant-be-bypassed).
+
+## Publish the verifier packages
+
+The four verifiers are packages built from this repo. They are not published yet, and nothing here publishes them. Each one has the same version (`0.1.0`), Apache-2.0 and a README with the one `check_license` call. Run each package's tests before you publish. Then publish from the package folder, logged in to the registry:
+
+```bash
+# PyPI (pip install pigeonholes-licensing)
+cd verifiers/python && python -m build && python -m twine upload dist/*
+
+# npm (npm install @pigeonholes/licensing); the pigeonholes org must exist on npm
+cd verifiers/node && npm publish --access public
+
+# crates.io (cargo add pigeonholes-licensing)
+cd verifiers/rust && cargo publish
+
+# pub.dev (dart pub add pigeonholes_licensing); first run `dart test`, then delete `publish_to: none` in pubspec.yaml
+cd verifiers/dart && dart pub publish
+```
+
+Bump the version in every package together when the format or a verification rule changes (SPEC.md is the source of truth). Then run `tests/make_cases.py` only if the shared fixtures change.
 
 ## Online check
 
