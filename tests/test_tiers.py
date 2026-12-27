@@ -23,6 +23,13 @@ def test_remote_directory_is_in_business_and_up():
     assert "kerberos" in data["tiers"]["enterprise"] and "kerberos" not in data["tiers"]["premium"]
 
 
+def test_quellgather_support_is_in_business_and_up():
+    data = tiers.load()
+    assert "quellgather-support" not in data["tiers"]["free"]
+    for name in ("business", "premium", "enterprise"):
+        assert "quellgather-support" in data["tiers"][name]
+
+
 def test_unknown_tier_refused():
     with pytest.raises(ValueError):
         tiers.resolve_tier("gold")
