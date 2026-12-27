@@ -20,7 +20,8 @@
     "custom-login-form-and-navbar": "Custom and embedded login forms, and the my-apps and navbar endpoints",
     "kerberos": "Windows (Kerberos) sign-in: accept a Windows ticket in place of the password",
     "org-chart": "Org chart page and JSON API built from each user's AD manager",
-    "remote-directory": "Connect a remote AD/LDAP directory source"
+    "remote-directory": "Connect a remote AD/LDAP directory source",
+    "quellgather-support": "Use QuellGather, a separate product, with this QuellDAP server"
   },
   "tiers": {
     "free": [
@@ -38,7 +39,8 @@
       "import-to-local",
       "source-settings",
       "sso",
-      "admin-roles"
+      "admin-roles",
+      "quellgather-support"
     ],
     "premium": [
       "ldap-listener",
@@ -52,6 +54,7 @@
       "source-settings",
       "sso",
       "admin-roles",
+      "quellgather-support",
       "custom-attributes",
       "org-chart",
       "custom-login-form-and-navbar"
@@ -68,6 +71,7 @@
       "source-settings",
       "sso",
       "admin-roles",
+      "quellgather-support",
       "custom-attributes",
       "org-chart",
       "custom-login-form-and-navbar",
