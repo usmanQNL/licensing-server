@@ -30,6 +30,13 @@ def test_quellgather_support_is_in_business_and_up():
         assert "quellgather-support" in data["tiers"][name]
 
 
+def test_app_email_is_in_business_and_up():
+    data = tiers.load()
+    assert "app-email" not in data["tiers"]["free"]
+    for name in ("business", "premium", "enterprise"):
+        assert "app-email" in data["tiers"][name]
+
+
 def test_unknown_tier_refused():
     with pytest.raises(ValueError):
         tiers.resolve_tier("gold")
