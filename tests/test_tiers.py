@@ -72,3 +72,10 @@ def test_non_cumulative_tier_refused(tmp_path):
     path.write_text(json.dumps(data))
     with pytest.raises(ValueError):
         tiers.load(str(path))
+
+
+def test_standby_is_in_business_and_up():
+    data = tiers.load()
+    assert "standby" not in data["tiers"]["free"]
+    for name in ("business", "premium", "enterprise"):
+        assert "standby" in data["tiers"][name]

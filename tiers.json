@@ -22,7 +22,8 @@
     "org-chart": "Org chart page and JSON API built from each user's AD manager",
     "remote-directory": "Connect a remote AD/LDAP directory source",
     "quellgather-support": "Use QuellGather, a separate product, with this QuellDAP server",
-    "app-email": "Client apps send email through QuellDAP"
+    "app-email": "Client apps send email through QuellDAP",
+    "standby": "Standby server: restores the newest backup every hour and can take over"
   },
   "tiers": {
     "free": [
@@ -42,8 +43,8 @@
       "sso",
       "admin-roles",
       "quellgather-support",
-      "app-email"
-    ],
+      "app-email",
+    "standby"],
     "premium": [
       "ldap-listener",
       "client-apps",
@@ -57,7 +58,7 @@
       "sso",
       "admin-roles",
       "quellgather-support",
-      "app-email",
+      "app-email","standby",
       "custom-attributes",
       "org-chart",
       "custom-login-form-and-navbar"
@@ -75,7 +76,7 @@
       "sso",
       "admin-roles",
       "quellgather-support",
-      "app-email",
+      "app-email","standby",
       "custom-attributes",
       "org-chart",
       "custom-login-form-and-navbar",
