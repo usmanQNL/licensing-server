@@ -13,7 +13,7 @@ from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 
 from .signing import load_private_key, sign_payload
-from .storage import build_storage
+from .storage import build_storage, now_iso
 
 VALID_FOR = timedelta(days=int(os.environ.get("LICENSE_VALID_DAYS", "7")))
 # This server's public URL, signed into every reply as issuer_url (SPEC.md section 5).
@@ -28,6 +28,7 @@ storage = build_storage()
 # add Cloud Armor (or your gateway's) rate limiting in front of the service as well.
 RATE_LIMIT_PER_MIN = int(os.environ.get("LICENSE_RATE_LIMIT_PER_MIN", "60"))
 MAX_BODY_BYTES = 2048
+MAX_REPORTS_PER_LICENCE = 20
 SWEEP_AT = 5000  # drop idle client entries when the table grows past this size
 _hits: dict[str, deque] = defaultdict(deque)
 _hits_lock = threading.Lock()
@@ -204,6 +205,45 @@ def check(req: CheckRequest):
         payload["issuer_url"] = ISSUER_URL
     if issued_token:
         payload["install_token"] = issued_token
+    # Signed with the rest of the reply, so it can't be added or removed on the way. Apps that
+    # don't know it treat the reply as an ordinary revoke.
+    if status == "revoked" and lic.get("revoke_immediate"):
+        payload["immediate"] = True
     if extra:
         payload.update(extra)
     return sign_payload(signing_key, payload, kid=os.environ.get("LICENSE_KID", "k1"))
+
+
+class RejectedLicence(BaseModel):
+    license_id: str = Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9._-]+$")
+    reason: str = Field(pattern=r"^(bad_signature|unknown_key)$")
+    at: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
+
+
+class ReportRequest(BaseModel):
+    install_hash: str = Field(min_length=8, max_length=128, pattern=r"^[A-Za-z0-9._-]+$")
+    rejected: list[RejectedLicence] = Field(min_length=1, max_length=5)
+
+
+@app.post("/v1/report")
+def report(req: ReportRequest):
+    """An app reports licence files it refused because the signature did not check (SPEC.md section 5c).
+
+    Anyone can call this, so it is only a tip-off: it changes nothing about a licence. Only IDs the
+    store knows are kept, at most MAX_REPORTS_PER_LICENCE installs and reasons each, and no file."""
+    seen = now_iso()
+    for item in req.rejected:
+        if storage.get_license(item.license_id) is None:
+            continue
+        key = hashlib.sha256(f"{req.install_hash}:{item.reason}".encode()).hexdigest()[:32]
+        stored = {r["key"]: r for r in storage.list_reports(item.license_id)}
+        if key not in stored and len(stored) >= MAX_REPORTS_PER_LICENCE:
+            continue
+        previous = stored.get(key, {})
+        storage.save_report(item.license_id, key, {
+            "install_hash": req.install_hash, "reason": item.reason, "attempted_at": item.at,
+            "first_reported": previous.get("first_reported", seen), "last_reported": seen,
+            "count": previous.get("count", 0) + 1,
+        })
+        log.warning("rejected licence reported license_id=%s reason=%s", item.license_id, item.reason)
+    return {"ok": True}

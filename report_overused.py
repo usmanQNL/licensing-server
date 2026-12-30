@@ -4,8 +4,9 @@
 A licence is flagged when the number of distinct install hashes seen in the last --days days
 is greater than its max_installs (default 1). Revoked licences are skipped.
 
-Output: plain text by default, JSON with --json. Exit status: 0 when nothing is flagged,
-1 when at least one licence is flagged, 2 on a usage or storage error. The script does not
+Output: plain text by default, JSON with --json. It also lists refused licence files that apps reported.
+Exit status: 0 when nothing is flagged,
+1 when at least one licence is flagged or reported, 2 on a usage or storage error. The script does not
 send email or Slack and does not revoke anything. Schedule it and pipe the output yourself.
 
 Examples:
@@ -56,6 +57,30 @@ def find_overused(store, days: int = 30, now: datetime | None = None, applicatio
     return sorted(flagged, key=lambda item: item["license_id"])
 
 
+def find_rejected(store, days: int = 30, now: datetime | None = None, application: str | None = None) -> list[dict]:
+    """Licences with a refused (badly signed) file reported in the window. Revoked ones are included."""
+    now = now or datetime.now(timezone.utc)
+    cutoff = now - timedelta(days=days)
+    found = []
+    for lic in store.list_licenses(application=application):
+        recent = [r for r in store.list_reports(lic["license_id"]) if parse_time(r["last_reported"]) >= cutoff]
+        if recent:
+            found.append({"license_id": lic["license_id"], "customer": lic.get("customer", ""),
+                          "reports": sorted(recent, key=lambda r: r["last_reported"], reverse=True)})
+    return sorted(found, key=lambda item: item["license_id"])
+
+
+def format_rejected(rejected: list[dict]) -> str:
+    if not rejected:
+        return ""
+    lines = ["", "Refused licence files reported (a tip-off, not proof: a damaged file looks the same as a forged one):"]
+    for item in rejected:
+        lines.append(f"{item['license_id']}  {item['customer']}")
+        for r in item["reports"]:
+            lines.append(f"    {r['install_hash']}  {r['reason']}  {r['count']}x  last {r['last_reported']}")
+    return "\n".join(lines) + "\n"
+
+
 def format_text(flagged: list[dict], days: int, checked_at: str) -> str:
     if not flagged:
         return f"No licence is over its seat limit (last {days} days, checked {checked_at})."
@@ -89,15 +114,16 @@ def main(argv=None) -> int:
         store = build_admin_storage(args.firestore_project, args.json_path)
         now = datetime.now(timezone.utc)
         flagged = find_overused(store, args.days, now, args.application)
+        rejected = find_rejected(store, args.days, now, args.application)
     except Exception as e:  # report any storage or data problem as a usage error
         print(f"error: {e}", file=sys.stderr)
         return 2
     checked_at = now.strftime(TIME_FORMAT)
     if args.json:
-        print(json.dumps({"days": args.days, "checked_at": checked_at, "flagged": flagged}, indent=2))
+        print(json.dumps({"days": args.days, "checked_at": checked_at, "flagged": flagged, "rejected": rejected}, indent=2))
     else:
-        sys.stdout.write(format_text(flagged, args.days, checked_at))
-    return 1 if flagged else 0
+        sys.stdout.write(format_text(flagged, args.days, checked_at).rstrip("\n") + "\n" + format_rejected(rejected))
+    return 1 if flagged or rejected else 0
 
 
 if __name__ == "__main__":
