@@ -187,6 +187,8 @@ The output is `licenses/<application>/<license_id>.license.json`. Send that file
 
 `--client-email` is required. `--kid` sets the signing key ID (default `k1`), and `--max-installs` sets the seat limit (default 1). Before writing, the issuer reads `keylist.json` (or `--keylist PATH`) and warns if the kid is missing from it or revoked, so you can upload a new key list first.
 
+Reissuing under an existing `--license-id` replaces the licence's details (features, seats, expiry) but keeps its approved machines (`allowed_fingerprints`), and a revoked licence stays revoked. The issuer prints what it kept.
+
 Revoke a license with `admin/revoke-license` (see [Manage licenses](#manage-licenses)), or set its `status` to `revoked` in the Firestore console. The next online check picks it up.
 
 ## Key rotation (`kid`)
