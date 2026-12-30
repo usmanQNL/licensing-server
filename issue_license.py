@@ -201,8 +201,30 @@ def main():
         register_license(args, payload)
 
 
+def merge_reissued(existing: dict | None, doc: dict) -> tuple[dict, list[str]]:
+    """The record to store when a licence is reissued under an existing ID.
+
+    The new licence's details replace the old ones, but the approved machines (allowed_fingerprints) are kept,
+    and a revoked licence stays revoked. Returns the record and a note for each thing that was kept.
+    """
+    if not existing:
+        return doc, []
+    merged = {**existing, **doc}
+    notes = []
+    if existing.get("allowed_fingerprints"):
+        merged["allowed_fingerprints"] = list(existing["allowed_fingerprints"])
+        notes.append(f"kept {len(merged['allowed_fingerprints'])} approved machine(s)")
+    if existing.get("status") == "revoked":
+        merged["status"] = "revoked"
+        notes.append("kept the licence revoked; reinstate it on purpose with license_admin.py")
+    return merged, notes
+
+
 def register_license(args, payload: dict) -> None:
-    """Create or update the license record (SPEC.md section 6). Works with any storage backend."""
+    """Create or update the license record (SPEC.md section 6). Works with any storage backend.
+
+    Reissuing under an existing ID keeps its approved machines and its revoked status (see merge_reissued).
+    """
     from app.storage import build_admin_storage
 
     store = build_admin_storage(args.firestore_project, args.json_path)
@@ -221,9 +243,12 @@ def register_license(args, payload: dict) -> None:
         # Paid plans are bound to one machine fingerprint per seat (SPEC.md section 5b). --no-bind turns it off.
         "bind_machine": payload["plan"] != "opensource" and not args.no_bind,
     }
-    store.put_license(payload["license_id"], doc)
+    merged, notes = merge_reissued(store.get_license(payload["license_id"]), doc)
+    store.put_license(payload["license_id"], merged)
     target = args.firestore_project and f"Firestore project {args.firestore_project}" or args.json_path or "the server's storage"
     print(f"registered {payload['license_id']} in {target}")
+    for note in notes:
+        print(f"  {note}")
 
 
 if __name__ == "__main__":
