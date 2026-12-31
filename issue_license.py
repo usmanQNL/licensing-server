@@ -7,10 +7,10 @@ environment or .env (LICENSE_SIGNING_KEY_FILE, or LICENSE_SECRET_NAME + LICENSE_
 see app/keysource.py.
 
 Examples:
-  python issue_license.py --customer "Example Ltd" --plan subscription --expires-days 365 \
-      --features sso,hourly_sync --key-secret license-signing-key --project my-project
-  python issue_license.py --customer "Example Ltd" --plan opensource --key-file private.pem \
-      --issuer-url https://licensing.example.com
+  python issue_license.py --customer "Example Ltd" --application QuellDAP --client-email ops@example.com \
+      --plan gated --tier business --max-installs 2 --key-secret license-signing-key --project my-project
+  python issue_license.py --customer "Example Ltd" --application QuellDAP --client-email ops@example.com \
+      --plan gated --tier enterprise --features app-teams --key-file private.pem
 """
 import argparse
 import base64
