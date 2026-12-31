@@ -79,3 +79,12 @@ def test_standby_is_in_business_and_up():
     assert "standby" not in data["tiers"]["free"]
     for name in ("business", "premium", "enterprise"):
         assert "standby" in data["tiers"][name]
+
+
+def test_app_teams_is_in_premium_and_up_only():
+    data = tiers.load()
+    assert "app-teams" in data["catalog"]
+    assert "app-teams" not in data["tiers"]["free"]
+    assert "app-teams" not in data["tiers"]["business"]
+    for name in ("premium", "enterprise"):
+        assert "app-teams" in data["tiers"][name]
