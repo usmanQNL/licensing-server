@@ -51,3 +51,6 @@ node_modules/
 verifiers/python/build/
 verifiers/python/dist/
 *.egg-info/
+
+# Local redeploy script (lives in the build folder, not the repo)
+redeploy-licensing.ps1
