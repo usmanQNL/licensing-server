@@ -23,7 +23,8 @@
     "remote-directory": "Connect a remote AD/LDAP directory source",
     "quellgather-support": "Use QuellGather, a separate product, with this QuellDAP server",
     "app-email": "Client apps send email through QuellDAP",
-    "standby": "Standby server: restores the newest backup every hour and can take over"
+    "standby": "Standby server: restores the newest backup every hour and can take over",
+    "app-teams": "Connected apps create and run their own teams (owner, end date, transfer)"
   },
   "tiers": {
     "free": [
@@ -44,7 +45,8 @@
       "admin-roles",
       "quellgather-support",
       "app-email",
-    "standby"],
+      "standby"
+    ],
     "premium": [
       "ldap-listener",
       "client-apps",
@@ -58,10 +60,12 @@
       "sso",
       "admin-roles",
       "quellgather-support",
-      "app-email","standby",
+      "app-email",
+      "standby",
       "custom-attributes",
       "org-chart",
-      "custom-login-form-and-navbar"
+      "custom-login-form-and-navbar",
+      "app-teams"
     ],
     "enterprise": [
       "ldap-listener",
@@ -76,7 +80,8 @@
       "sso",
       "admin-roles",
       "quellgather-support",
-      "app-email","standby",
+      "app-email",
+      "standby",
       "custom-attributes",
       "org-chart",
       "custom-login-form-and-navbar",
@@ -84,7 +89,8 @@
       "encrypted-passwords",
       "kerberos",
       "multi-source",
-      "database-backends"
+      "database-backends",
+      "app-teams"
     ]
   },
   "legacy": {
