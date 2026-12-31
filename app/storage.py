@@ -57,6 +57,17 @@ class Storage(ABC):
     def set_allowed_fingerprints(self, license_id: str, fingerprints: list[str]) -> None:
         """Replace the license's allowed fingerprint hashes (SPEC.md section 6)."""
 
+    # Reports are kept apart from the license document, so an unauthenticated report can never
+    # overwrite a license (for example, undo a revoke that is being written at the same moment).
+
+    @abstractmethod
+    def save_report(self, license_id: str, key: str, record: dict) -> None:
+        """Create or replace one rejected-license report (SPEC.md section 5c)."""
+
+    @abstractmethod
+    def list_reports(self, license_id: str) -> list[dict]:
+        """Return the reports of one license, each with its "key"."""
+
 
 class JsonStorage(Storage):
     """Single JSON file. For local development and tests only."""
@@ -128,6 +139,7 @@ class JsonStorage(Storage):
             data["licenses"].pop(license_id, None)
             prefix = f"{license_id}:"
             data["installs"] = {k: v for k, v in data["installs"].items() if not k.startswith(prefix)}
+            data["reports"] = {k: v for k, v in data.get("reports", {}).items() if not k.startswith(prefix)}
             self._write(data)
 
     def list_installs(self, license_id):
@@ -142,6 +154,16 @@ class JsonStorage(Storage):
             if key in data["installs"]:
                 data["installs"][key].update(fields)
                 self._write(data)
+
+    def save_report(self, license_id, key, record):
+        with self._lock:
+            data = self._read()
+            data.setdefault("reports", {})[f"{license_id}:{key}"] = record
+            self._write(data)
+
+    def list_reports(self, license_id):
+        prefix = f"{license_id}:"
+        return [{"key": k[len(prefix):], **r} for k, r in self._read().get("reports", {}).items() if k.startswith(prefix)]
 
     def set_allowed_fingerprints(self, license_id, fingerprints):
         with self._lock:
@@ -214,6 +236,8 @@ class FirestoreStorage(Storage):
                 batch = self.db.batch()
         batch.delete(self.db.collection("licenses").document(license_id))
         batch.commit()
+        for snap in self.db.collection("reports").where(filter=self._eq("license_id", license_id)).stream():
+            snap.reference.delete()
 
     def list_installs(self, license_id):
         query = self.db.collection("installs").where(filter=self._eq("license_id", license_id))
@@ -221,6 +245,13 @@ class FirestoreStorage(Storage):
 
     def set_install_fields(self, license_id, install_hash, fields):
         self.db.collection("installs").document(f"{license_id}:{install_hash}").set(fields, merge=True)
+
+    def save_report(self, license_id, key, record):
+        self.db.collection("reports").document(f"{license_id}:{key}").set({"license_id": license_id, "key": key, **record})
+
+    def list_reports(self, license_id):
+        query = self.db.collection("reports").where(filter=self._eq("license_id", license_id))
+        return [snap.to_dict() for snap in query.stream()]
 
     def set_allowed_fingerprints(self, license_id, fingerprints):
         self.db.collection("licenses").document(license_id).update({"allowed_fingerprints": list(fingerprints)})
@@ -237,11 +268,11 @@ class _StubStorage(Storage):
     def _fail(self, *a, **k):
         raise NotImplementedError(
             f"LICENSE_STORAGE={self.name} is not implemented yet. {self.hint} "
-            "Copy the FirestoreStorage class as a template, then implement the eleven methods.")
+            "Copy the FirestoreStorage class as a template, then implement the thirteen methods.")
 
     get_license = get_install = save_install = set_license_status = count_installs = _fail
     list_licenses = put_license = delete_license = list_installs = _fail
-    set_install_fields = set_allowed_fingerprints = _fail
+    set_install_fields = set_allowed_fingerprints = save_report = list_reports = _fail
 
     def __init__(self, *a, **k):
         self._fail()

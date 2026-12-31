@@ -20,7 +20,11 @@
     "custom-login-form-and-navbar": "Custom and embedded login forms, and the my-apps and navbar endpoints",
     "kerberos": "Windows (Kerberos) sign-in: accept a Windows ticket in place of the password",
     "org-chart": "Org chart page and JSON API built from each user's AD manager",
-    "remote-directory": "Connect a remote AD/LDAP directory source"
+    "remote-directory": "Connect a remote AD/LDAP directory source",
+    "quellgather-support": "Use QuellGather, a separate product, with this QuellDAP server",
+    "app-email": "Client apps send email through QuellDAP",
+    "standby": "Standby server: restores the newest backup every hour and can take over",
+    "app-teams": "Connected apps create and run their own teams (owner, end date, transfer)"
   },
   "tiers": {
     "free": [
@@ -38,7 +42,10 @@
       "import-to-local",
       "source-settings",
       "sso",
-      "admin-roles"
+      "admin-roles",
+      "quellgather-support",
+      "app-email",
+      "standby"
     ],
     "premium": [
       "ldap-listener",
@@ -52,9 +59,13 @@
       "source-settings",
       "sso",
       "admin-roles",
+      "quellgather-support",
+      "app-email",
+      "standby",
       "custom-attributes",
       "org-chart",
-      "custom-login-form-and-navbar"
+      "custom-login-form-and-navbar",
+      "app-teams"
     ],
     "enterprise": [
       "ldap-listener",
@@ -68,6 +79,9 @@
       "source-settings",
       "sso",
       "admin-roles",
+      "quellgather-support",
+      "app-email",
+      "standby",
       "custom-attributes",
       "org-chart",
       "custom-login-form-and-navbar",
@@ -75,7 +89,8 @@
       "encrypted-passwords",
       "kerberos",
       "multi-source",
-      "database-backends"
+      "database-backends",
+      "app-teams"
     ]
   },
   "legacy": {

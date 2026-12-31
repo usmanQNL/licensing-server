@@ -85,7 +85,7 @@ On Linux and Mac: `python3 -m venv .venv && .venv/bin/pip install -r requirement
 | `list-licenses` | List licenses: id, status, plan, application, customer, expiry. `--status revoked`, `--application NAME` filter. |
 | `show-license LIC-...` | Show every stored field of one license, and its installs with their fingerprint hashes. |
 | `issue-license ...` | Issue and register a license. With no arguments it prints the options. |
-| `revoke-license LIC-...` | Revoke. The next online check refuses the license. Asks to confirm. |
+| `revoke-license LIC-...` | Revoke. The next online check refuses the license. Asks to confirm. For severe misuse add `--immediate --reason "..."`: apps that support it then skip their notice period. Undo either kind with `reinstate-license`. |
 | `reinstate-license LIC-...` | Set a revoked license back to active. Asks to confirm. |
 | `purge-expired` | Delete licenses that expired more than 30 days ago, with their installs. Asks to confirm. |
 | `regenerate-licenses ...` | Reissue every active license with a new signing key (key rotation). |
@@ -149,7 +149,7 @@ python report_overused.py --days 14 --json      # JSON for another tool
 python report_overused.py --application QuellDAP --firestore-project my-project
 ```
 
-Exit status: `0` nothing flagged, `1` at least one flagged, `2` usage or storage error. The script never revokes and never sends mail or messages. Schedule it with cron or Task Scheduler and pipe the output to email, Slack or a file as you prefer. Example: `python report_overused.py --json > overused.json || mail -s "Overused licences" you@example.com < overused.json`.
+It also lists refused (badly signed) license files that apps reported to `/v1/report`; a damaged file looks the same as a forged one, so check before acting. Say in your license terms that the app reports them. Exit status: `0` nothing flagged, `1` at least one flagged or reported, `2` usage or storage error. The script never revokes and never sends mail or messages. Schedule it with cron or Task Scheduler and pipe the output to email, Slack or a file as you prefer. Example: `python report_overused.py --json > overused.json || mail -s "Overused licences" you@example.com < overused.json`.
 
 ## Issue a license
 
@@ -186,6 +186,8 @@ The output is `licenses/<application>/<license_id>.license.json`. Send that file
 `--issuer-url` signs the licensing server's URL into the license as `issuer_url`, so the app knows where to send its online check and can't be pointed elsewhere (default: `LICENSE_ISSUER_URL` from the environment or `.env`). Use the same URL as the server's `LICENSE_ISSUER_URL`. It must be `https` (`http` only for `localhost`). Licenses issued without it stay valid and use the app's configured server URL.
 
 `--client-email` is required. `--kid` sets the signing key ID (default `k1`), and `--max-installs` sets the seat limit (default 1). Before writing, the issuer reads `keylist.json` (or `--keylist PATH`) and warns if the kid is missing from it or revoked, so you can upload a new key list first.
+
+Reissuing under an existing `--license-id` replaces the licence's details (features, seats, expiry) but keeps its approved machines (`allowed_fingerprints`), and a revoked licence stays revoked. The issuer prints what it kept.
 
 Revoke a license with `admin/revoke-license` (see [Manage licenses](#manage-licenses)), or set its `status` to `revoked` in the Firestore console. The next online check picks it up.
 
@@ -482,7 +484,7 @@ The server and the scripts talk to storage through one small interface, in `app/
 | `set_allowed_fingerprints(license_id, fingerprints)` | Replace the license's `allowed_fingerprints` list. Used by the fingerprint check and `allow-fingerprint`. |
 
 Steps:
-1. Subclass `Storage` in `app/storage.py`, and implement all eleven methods. Use the `JsonStorage` and `FirestoreStorage` classes as examples.
+1. Subclass `Storage` in `app/storage.py`, and implement all thirteen methods. Use the `JsonStorage` and `FirestoreStorage` classes as examples.
 2. Add a branch to `build_storage()` for your new name, for example `LICENSE_STORAGE=postgres`.
 3. Store the connection details in environment variables, not in code.
 4. Store installs with a unique key on `(license_id, install_hash)`, so a repeat check doesn't create a second seat.
@@ -504,7 +506,7 @@ class PostgresStorage(Storage):
     # ...implement the other ten methods the same way
 ```
 
-Works with any SQL database. For DynamoDB, Cosmos DB, or MongoDB, use the same eleven methods with that database's client.
+Works with any SQL database. For DynamoDB, Cosmos DB, or MongoDB, use the same thirteen methods with that database's client.
 
 ## Run on other cloud platforms
 
@@ -517,7 +519,7 @@ The server reads only environment variables and mounted files, so it runs on any
 | Signing key | Secret Manager, mounted as a file | Key Vault, mounted as a file | Secrets Manager, mounted as a file | env var or file |
 | Deploy | `gcloud run deploy --source .` | `az containerapp up` | App Runner or ECS | App Platform or any Docker host |
 
-The `cosmos`, `dynamodb` and `postgres` adapters are stubs. Selecting one fails with a clear message until someone implements the eleven storage methods. Everything else in the table works as shown. Keep the rule: never call a cloud's login system from app code, and read secrets only from environment variables or mounted files.
+The `cosmos`, `dynamodb` and `postgres` adapters are stubs. Selecting one fails with a clear message until someone implements the thirteen storage methods. Everything else in the table works as shown. Keep the rule: never call a cloud's login system from app code, and read secrets only from environment variables or mounted files.
 
 The server is a standard FastAPI app in a Docker image, so it runs anywhere that runs containers.
 

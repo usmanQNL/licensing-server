@@ -123,6 +123,8 @@ On first activation the payload also has `install_token`.
 - The app caches the last valid signed reply. A failed or unreachable check uses the cache.
 - A cached reply expires at `valid_until`. Past that time, the app falls back to the grace-period rules.
 - `revoked`, `unknown`, and `limit_reached` disable paid features at the next successful check. There is no instant kill.
+- A `revoked` reply may carry `"immediate": true` (set with `license_admin.py revoke --immediate`). It is part of the signed payload. An app that delays anything after a revoke skips the delay; verifiers ignore the field, and an app that doesn't know it treats the reply as an ordinary revoke.
+- **5c. Refused files (optional).** An app may `POST {server}/v1/report` with `{"install_hash", "rejected": [{"license_id", "reason": "bad_signature" | "unknown_key", "at"}]}` (1 to 5 entries) for license files it refused. Never send the file. The server keeps reports only for license IDs it knows, at most 20 per license. Anyone can send one and a client can block it, so it changes nothing about a license.
 - Clock guard: the app stores the newest time it has seen (`last_seen`). If the clock is more than 5 minutes behind it, paid features turn off until the clock is corrected.
 - Network errors never block sign-in.
 - Nothing is encrypted. License files, replies and key lists are readable JSON. The Ed25519 signature makes them tamper-evident, not secret.

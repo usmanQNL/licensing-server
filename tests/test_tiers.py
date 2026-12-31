@@ -23,6 +23,20 @@ def test_remote_directory_is_in_business_and_up():
     assert "kerberos" in data["tiers"]["enterprise"] and "kerberos" not in data["tiers"]["premium"]
 
 
+def test_quellgather_support_is_in_business_and_up():
+    data = tiers.load()
+    assert "quellgather-support" not in data["tiers"]["free"]
+    for name in ("business", "premium", "enterprise"):
+        assert "quellgather-support" in data["tiers"][name]
+
+
+def test_app_email_is_in_business_and_up():
+    data = tiers.load()
+    assert "app-email" not in data["tiers"]["free"]
+    for name in ("business", "premium", "enterprise"):
+        assert "app-email" in data["tiers"][name]
+
+
 def test_unknown_tier_refused():
     with pytest.raises(ValueError):
         tiers.resolve_tier("gold")
@@ -58,3 +72,19 @@ def test_non_cumulative_tier_refused(tmp_path):
     path.write_text(json.dumps(data))
     with pytest.raises(ValueError):
         tiers.load(str(path))
+
+
+def test_standby_is_in_business_and_up():
+    data = tiers.load()
+    assert "standby" not in data["tiers"]["free"]
+    for name in ("business", "premium", "enterprise"):
+        assert "standby" in data["tiers"][name]
+
+
+def test_app_teams_is_in_premium_and_up_only():
+    data = tiers.load()
+    assert "app-teams" in data["catalog"]
+    assert "app-teams" not in data["tiers"]["free"]
+    assert "app-teams" not in data["tiers"]["business"]
+    for name in ("premium", "enterprise"):
+        assert "app-teams" in data["tiers"][name]
